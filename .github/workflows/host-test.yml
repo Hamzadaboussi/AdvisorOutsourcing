@@ -41,10 +41,14 @@ jobs:
             echo "- Advisor app: $APP  (sign in: tok-amira / tok-karim / tok-sana)"
             echo "- Mock Nebula panel: $MOCK"
           } | tee -a "$GITHUB_STEP_SUMMARY" links.md
-          # also publish the links on a branch so they can be read while the run is still going
-          git config user.name "github-actions"; git config user.email "actions@github.com"
-          git checkout -q --orphan hosting-links; git rm -rfq . >/dev/null 2>&1 || true
-          cp links.md LINKS.md 2>/dev/null || mv links.md LINKS.md
-          git add LINKS.md && git commit -qm "links" && git push -qf origin hosting-links
+          # also publish the links on a branch (from a separate folder, so the running files are never touched)
+          T=$(mktemp -d); cp links.md "$T/LINKS.md"
+          ( cd "$T" && git init -q && git checkout -q -b hosting-links \
+            && git -c user.name=github-actions -c user.email=actions@github.com add LINKS.md \
+            && git -c user.name=github-actions -c user.email=actions@github.com commit -qm links \
+            && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" hosting-links )
+          # prove both tunnels answer from the outside
+          sleep 5
+          for u in "$APP" "$MOCK" "$MOCK/nebula"; do echo "$u -> $(curl -s -o /dev/null -w '%{http_code}' "$u")" | tee -a "$GITHUB_STEP_SUMMARY"; done
       - name: Keep alive
         run: sleep $(( ${{ inputs.minutes }} * 60 ))
