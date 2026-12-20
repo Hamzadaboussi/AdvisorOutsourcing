@@ -11,7 +11,11 @@ public interface ChannelAdapter {
     void start(AdapterSink sink);
     void stop();
     void accept(String externalSessionId);
-    void sendMessage(String externalSessionId, String text);
+    /**
+     * Must return only once the channel has confirmed it took the message, and must throw otherwise.
+     * `messageId` is an idempotency key: sending the same id twice must not reach the client twice.
+     */
+    void sendMessage(String externalSessionId, String messageId, String text);
     void setTyping(String externalSessionId, boolean typing);
     void hangUp(String externalSessionId);
     AdapterHealth health();

@@ -20,7 +20,7 @@ public class TestAdapter implements ChannelAdapter {
     public void start(AdapterSink sink) { this.sink = sink; sink.channelState(AdapterHealth.LIVE); }
     public void stop() {}
     public void accept(String ext) { accepted.add(ext); }
-    public void sendMessage(String ext, String text) {
+    public void sendMessage(String ext, String messageId, String text) {
         if (failSends) throw new IllegalStateException("channel down");
         sent.add(ext + ":" + text);
     }

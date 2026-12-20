@@ -20,6 +20,7 @@ export class Marketplace extends EventEmitter {
     this.sessions = new Map();
     this.agents = new Set();
     this.outbox = [];
+    this.seenCids = new Set();
     this.chaos = { latencyMs: 0, muted: false, outageUntil: 0, bufferWhileDown: true, autoSpawn: false, autoEveryMs: 20_000 };
     this.stats = { offers: 0, toAgent: 0, fromAgent: 0, drops: 0, buffered: 0, lost: 0 };
     this.autoTimer = null;
@@ -70,8 +71,13 @@ export class Marketplace extends EventEmitter {
     const s = this.sessions.get(f.ext);
     if (!s) return;
     if (f.t === 'accept' && s.state === 'requested') return this.begin(s);
+    if (f.t === 'send') {
+      if (s.state !== 'active') return f.cid && this.rawAgent({ t: 'rejected', cid: f.cid, reason: 'chat is closed' });
+      // the same message id twice must not reach the client twice; it is still confirmed
+      if (!f.cid || !this.seenCids.has(f.cid)) { if (f.cid) this.seenCids.add(f.cid); this.advisorSaid(s, f.text ?? ''); }
+      return f.cid && this.rawAgent({ t: 'sent', cid: f.cid });
+    }
     if (s.state !== 'active') return;
-    if (f.t === 'send') return this.advisorSaid(s, f.text ?? '');
     if (f.t === 'typing') { s.advisorTyping = !!f.on; return this.changed(); }
     if (f.t === 'hangup') return this.end(s, 'advisor', 'advisor ended the chat');
   }

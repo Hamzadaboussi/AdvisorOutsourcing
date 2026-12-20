@@ -9,7 +9,9 @@ import java.net.http.HttpClient;
 import java.net.http.WebSocket;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -34,6 +36,15 @@ public class MockSiteAdapter implements ChannelAdapter {
     private final ScheduledThreadPoolExecutor scheduler;
     private final HttpClient http = HttpClient.newHttpClient();
     private final AtomicBoolean connecting = new AtomicBoolean(false);
+    /** Everything reported to the core runs here, in order, never on the socket's own thread: a report may
+     *  trigger sends that wait for the site's confirmation, and that confirmation arrives on the socket thread. */
+    private final java.util.concurrent.ExecutorService sinkExec = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "mock-site-sink");
+        t.setDaemon(true);
+        return t;
+    });
+
+    private final java.util.Map<String, CompletableFuture<Void>> pending = new ConcurrentHashMap<>();
 
     private volatile AdapterSink sink;
     private volatile WebSocket ws;
@@ -68,17 +79,36 @@ public class MockSiteAdapter implements ChannelAdapter {
 
     // ------------------------------------------------------------- commands
 
-    public void accept(String ext) { send("accept", ext, null, null); }
-    public void sendMessage(String ext, String text) { send("send", ext, text, null); }
-    public void setTyping(String ext, boolean typing) { send("typing", ext, null, typing); }
-    public void hangUp(String ext) { send("hangup", ext, null, null); }
+    public void accept(String ext) { send("accept", ext, null, null, null); }
+    public void setTyping(String ext, boolean typing) { send("typing", ext, null, typing, null); }
+    public void hangUp(String ext) { send("hangup", ext, null, null, null); }
 
-    private void send(String t, String ext, String text, Boolean on) {
+    /** Waits for the site to confirm the message; the message id lets the site ignore a repeat. */
+    public void sendMessage(String ext, String messageId, String text) {
+        CompletableFuture<Void> done = new CompletableFuture<>();
+        pending.put(messageId, done);
+        try {
+            send("send", ext, text, null, messageId);
+            done.get(3, TimeUnit.SECONDS);
+        } catch (IllegalStateException e) {
+            throw e;
+        } catch (java.util.concurrent.ExecutionException e) {
+            if (e.getCause() instanceof IllegalArgumentException iae) throw iae; // the site refused it: do not retry
+            throw new IllegalStateException("send failed: " + e.getCause(), e);
+        } catch (Exception e) {
+            throw new IllegalStateException("no confirmation from the site: " + e.getMessage(), e);
+        } finally {
+            pending.remove(messageId);
+        }
+    }
+
+    private void send(String t, String ext, String text, Boolean on, String cid) {
         WebSocket w = ws;
         if (w == null) throw new IllegalStateException("channel is down");
         ObjectNode n = om.createObjectNode().put("t", t).put("ext", ext);
         if (text != null) n.put("text", text);
         if (on != null) n.put("on", on);
+        if (cid != null) n.put("cid", cid);
         try {
             w.sendText(n.toString(), true).get(2, TimeUnit.SECONDS);
         } catch (Exception e) {
@@ -120,7 +150,7 @@ public class MockSiteAdapter implements ChannelAdapter {
         if (h == health) return;
         health = h;
         AdapterSink s = sink;
-        if (s != null) s.channelState(h);
+        if (s != null) sinkExec.execute(() -> s.channelState(h));
     }
 
     private void watchdog() {
@@ -148,7 +178,7 @@ public class MockSiteAdapter implements ChannelAdapter {
             ws = w;
             attempts = 0;
             lastPong = System.currentTimeMillis();
-            report(AdapterHealth.LIVE);
+            w.sendText("{\"t\":\"ping\"}", true); // LIVE is declared when the site answers, not when the socket opens
             w.request(1);
         }
 
@@ -186,12 +216,23 @@ public class MockSiteAdapter implements ChannelAdapter {
         AdapterSink s = sink;
         if (s == null) return;
         switch (t) {
-            case "pong" -> lastPong = System.currentTimeMillis();
-            case "offer" -> s.offer(ext, n.path("name").asText("Client"), n.path("hint").asText(""));
-            case "msg" -> s.clientMessage(ext, n.path("text").asText(""), n.hasNonNull("ts") ? Instant.parse(n.get("ts").asText()) : null);
-            case "typing" -> s.clientTyping(ext, n.path("on").asBoolean());
-            case "end" -> s.clientEnded(ext);
-            case "buy" -> s.clientBoughtTime(ext, n.path("ms").asLong(300_000));
+            case "pong" -> {
+                lastPong = System.currentTimeMillis();
+                report(AdapterHealth.LIVE);
+            }
+            case "sent" -> {
+                CompletableFuture<Void> f = pending.get(n.path("cid").asText());
+                if (f != null) f.complete(null);
+            }
+            case "rejected" -> {
+                CompletableFuture<Void> f = pending.get(n.path("cid").asText());
+                if (f != null) f.completeExceptionally(new IllegalArgumentException(n.path("reason").asText("rejected")));
+            }
+            case "offer" -> sinkExec.execute(() -> s.offer(ext, n.path("name").asText("Client"), n.path("hint").asText("")));
+            case "msg" -> sinkExec.execute(() -> s.clientMessage(ext, n.path("text").asText(""), n.hasNonNull("ts") ? Instant.parse(n.get("ts").asText()) : null));
+            case "typing" -> sinkExec.execute(() -> s.clientTyping(ext, n.path("on").asBoolean()));
+            case "end" -> sinkExec.execute(() -> s.clientEnded(ext));
+            case "buy" -> sinkExec.execute(() -> s.clientBoughtTime(ext, n.path("ms").asLong(300_000)));
             default -> log.debug("ignored frame {}", t);
         }
     }

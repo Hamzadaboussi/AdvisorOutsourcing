@@ -101,9 +101,12 @@ public class MessageService {
         synchronized (adapters.lock(s.accountId())) {
             if (adapters.health(s.accountId()) == AdapterHealth.LIVE) {
                 try {
-                    adapters.adapter(s.accountId()).sendMessage(s.externalId(), text);
+                    adapters.adapter(s.accountId()).sendMessage(s.externalId(), messageId, text);
                     markSent(s, messageId, text);
                     return "SENT";
+                } catch (IllegalArgumentException refused) {
+                    markFailed(s, messageId, text, refused.getMessage());
+                    return "FAILED";
                 } catch (RuntimeException e) {
                     log.warn("channel refused message {}: {}", messageId, e.toString());
                     adapters.set(s.accountId(), AdapterHealth.RECOVERING);
@@ -113,6 +116,12 @@ public class MessageService {
                     Map.of("sessionId", s.id(), "messageId", messageId, "text", text, "status", "QUEUED"));
             return "QUEUED";
         }
+    }
+
+    private void markFailed(Sess s, String messageId, String text, String why) {
+        jdbc.sql("UPDATE message SET status = 'FAILED' WHERE id = ?").param(messageId).update();
+        events.append("message_out", EventStore.advisor(s.advisorId()), s.id(),
+                Map.of("sessionId", s.id(), "messageId", messageId, "text", text, "status", "FAILED", "reason", why == null ? "" : why));
     }
 
     private void markSent(Sess s, String messageId, String text) {
@@ -133,9 +142,11 @@ public class MessageService {
                 Sess s = sessions.get(row[1]).orElse(null);
                 if (s == null) continue;
                 try {
-                    adapters.adapter(accountId).sendMessage(s.externalId(), row[2]);
+                    adapters.adapter(accountId).sendMessage(s.externalId(), row[0], row[2]);
                     markSent(s, row[0], row[2]);
                     sent++;
+                } catch (IllegalArgumentException refused) {
+                    markFailed(s, row[0], row[2], refused.getMessage());
                 } catch (RuntimeException e) {
                     adapters.set(accountId, AdapterHealth.RECOVERING);
                     break;
