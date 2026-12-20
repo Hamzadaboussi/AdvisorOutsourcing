@@ -1,0 +1,246 @@
+import { EventEmitter } from 'node:events';
+import { PERSONAS, ORDER } from './personas.js';
+
+const rnd = (a, b) => a + Math.random() * (b - a);
+const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * The marketplace as an advisor's browser would see it: requests arrive, a chat opens when the
+ * request is accepted, clients type and leave. The platform's adapter attaches over /agent.
+ * Everything that can go wrong on a real site can be switched on from `chaos`.
+ */
+export class Marketplace extends EventEmitter {
+  constructor({ speed = 1, packMs = 300_000, clientWpm = 45 } = {}) {
+    super();
+    this.speed = speed;
+    this.packMs = packMs;
+    this.clientWpm = clientWpm;
+    this.seq = 0;
+    this.sessions = new Map();
+    this.agents = new Set();
+    this.outbox = [];
+    this.chaos = { latencyMs: 0, muted: false, outageUntil: 0, bufferWhileDown: true, autoSpawn: false, autoEveryMs: 20_000 };
+    this.stats = { offers: 0, toAgent: 0, fromAgent: 0, drops: 0, buffered: 0, lost: 0 };
+    this.autoTimer = null;
+  }
+
+  t(ms) { return ms / this.speed; }
+  now() { return Date.now(); }
+
+  // ------------------------------------------------------------- clients
+
+  spawn(personaId) {
+    const persona = PERSONAS[personaId] ?? PERSONAS[pick(ORDER)];
+    const ext = `c-${++this.seq}`;
+    const s = {
+      ext, persona, name: persona.name, state: 'requested', endedBy: null,
+      transcript: [], turn: 0, requestedAt: this.now(), startedAt: null, endAt: null,
+      bought: false, replying: false, clientTyping: false, advisorTyping: false,
+      burst: [], quiet: null, timers: [],
+    };
+    this.sessions.set(ext, s);
+    this.stats.offers++;
+    const hint = persona.opening[0].join(' ');
+    this.toAgent({ t: 'offer', ext, name: s.name, hint });
+    // a client who is not picked up for a while gives up
+    s.timers.push(setTimeout(() => { if (s.state === 'requested') this.end(s, 'client', 'gave up waiting'); }, this.t(60_000)));
+    this.changed();
+    return ext;
+  }
+
+  setAuto(on, everyMs) {
+    this.chaos.autoSpawn = !!on;
+    if (everyMs) this.chaos.autoEveryMs = everyMs;
+    clearInterval(this.autoTimer);
+    if (on) {
+      this.autoTimer = setInterval(() => {
+        const open = [...this.sessions.values()].filter((s) => s.state === 'requested').length;
+        if (open < 2) this.spawn();
+      }, this.t(this.chaos.autoEveryMs));
+    }
+    this.changed();
+  }
+
+  // ---------------------------------------------------------- from agent
+
+  onAgentFrame(f) {
+    this.stats.fromAgent++;
+    if (f.t === 'ping') return this.chaos.muted ? null : this.rawAgent({ t: 'pong' });
+    const s = this.sessions.get(f.ext);
+    if (!s) return;
+    if (f.t === 'accept' && s.state === 'requested') return this.begin(s);
+    if (s.state !== 'active') return;
+    if (f.t === 'send') return this.advisorSaid(s, f.text ?? '');
+    if (f.t === 'typing') { s.advisorTyping = !!f.on; return this.changed(); }
+    if (f.t === 'hangup') return this.end(s, 'advisor', 'advisor ended the chat');
+  }
+
+  begin(s) {
+    s.state = 'active';
+    s.startedAt = this.now();
+    s.endAt = s.startedAt + this.t(this.packMs);
+    this.system(s, 'Chat started');
+    this.schedulePackEnd(s);
+    // the client already asked the first question with the request: the rest follows
+    this.playLines(s, s.persona.opening.slice(1).flat().map((x) => [x]), 400);
+    this.changed();
+  }
+
+  schedulePackEnd(s) {
+    clearTimeout(s.packTimer);
+    s.packTimer = setTimeout(() => this.end(s, 'time', 'time is up'), Math.max(0, s.endAt - this.now()));
+  }
+
+  advisorSaid(s, text) {
+    s.transcript.push({ from: 'advisor', text, ts: this.now() });
+    s.burst.push(text);
+    // sometimes the client cuts in while the advisor is still sending
+    if (s.burst.length >= 2 && !s.replying && Math.random() < 0.2) {
+      this.playLines(s, [[pick(['wait', 'what do you mean', 'hmm', 'ok but'])]], 0);
+    }
+    clearTimeout(s.quiet);
+    s.quiet = setTimeout(() => this.clientRespond(s), this.t(1500));
+    this.changed();
+  }
+
+  // -------------------------------------------------------------- script
+
+  async clientRespond(s) {
+    if (s.state !== 'active' || s.replying) { if (s.state === 'active') s.quiet = setTimeout(() => this.clientRespond(s), this.t(800)); return; }
+    const said = s.burst.join(' ');
+    s.burst = [];
+    s.turn++;
+    const p = s.persona;
+    const left = s.endAt - this.now();
+
+    if (!s.bought && left < this.t(45_000) && Math.random() < p.buyChance && s.turn >= 3) {
+      await this.playLines(s, [['wait', 'i want to continue']], 0);
+      s.bought = true;
+      s.endAt += this.t(120_000);
+      this.schedulePackEnd(s);
+      this.toAgent({ t: 'buy', ext: s.ext, ms: 120_000 });
+      this.system(s, 'Client bought 2 more minutes');
+      this.changed();
+    }
+    if (p.angryExit && s.turn >= p.maxTurns || s.turn >= p.maxTurns + (s.bought ? 3 : 0) || left < this.t(9_000)) {
+      await this.playLines(s, pick(p.goodbye).map((x) => [x]), 300);
+      return this.end(s, 'client', 'client left');
+    }
+    const hit = p.replies.find((r) => r.match.test(said));
+    const lines = hit ? pick(hit.lines) : p.fallback[(s.turn - 1) % p.fallback.length];
+    await this.playLines(s, lines.map((x) => [x]), 600);
+  }
+
+  /** Types and sends tiny messages one by one, with typing indicators between them. */
+  async playLines(s, lines, firstDelayMs) {
+    if (s.replying) return;
+    s.replying = true;
+    try {
+      await sleep(this.t(firstDelayMs + rnd(300, 900)));
+      for (const [text] of lines) {
+        if (s.state !== 'active') break;
+        s.clientTyping = true;
+        this.toAgent({ t: 'typing', ext: s.ext, on: true });
+        this.changed();
+        await sleep(this.t(Math.min(4000, Math.max(450, (text.length / (this.clientWpm * 5 / 60)) * 1000))));
+        if (s.state !== 'active') break;
+        s.clientTyping = false;
+        this.toAgent({ t: 'typing', ext: s.ext, on: false });
+        s.transcript.push({ from: 'client', text, ts: this.now() });
+        this.toAgent({ t: 'msg', ext: s.ext, text, ts: new Date().toISOString() });
+        this.changed();
+        await sleep(this.t(rnd(250, 700)));
+      }
+    } finally {
+      s.clientTyping = false;
+      s.replying = false;
+    }
+  }
+
+  end(s, by, why) {
+    if (s.state === 'ended') return;
+    s.state = 'ended';
+    s.endedBy = by;
+    clearTimeout(s.quiet);
+    clearTimeout(s.packTimer);
+    s.timers.forEach(clearTimeout);
+    this.system(s, why);
+    if (by !== 'advisor') this.toAgent({ t: 'end', ext: s.ext });
+    this.changed();
+  }
+
+  system(s, text) { s.transcript.push({ from: 'system', text, ts: this.now() }); }
+
+  // ------------------------------------------------------- agent socket
+
+  attach(ws) {
+    if (this.now() < this.chaos.outageUntil) { ws.close(1013, 'site unavailable'); return; }
+    this.agents.add(ws);
+    ws.on('close', () => { this.agents.delete(ws); this.changed(); });
+    ws.on('message', (raw) => {
+      let f; try { f = JSON.parse(raw); } catch { return; }
+      const run = () => this.onAgentFrame(f);
+      this.chaos.latencyMs > 0 && f.t !== 'ping' ? setTimeout(run, this.chaos.latencyMs) : run();
+    });
+    // a scraper that reconnects re-reads the page: open requests are visible again, held messages arrive
+    for (const s of this.sessions.values()) if (s.state === 'requested') this.rawAgent({ t: 'offer', ext: s.ext, name: s.name, hint: s.persona.opening[0].join(' ') }, ws);
+    const held = this.outbox.splice(0);
+    held.forEach((fr, i) => setTimeout(() => this.rawAgent(fr, ws), 30 * i));
+    this.changed();
+  }
+
+  rawAgent(frame, only) {
+    const data = JSON.stringify(frame);
+    for (const ws of only ? [only] : this.agents) if (ws.readyState === 1) ws.send(data);
+  }
+
+  toAgent(frame) {
+    const deliver = () => {
+      this.stats.toAgent++;
+      if (this.agents.size > 0 && this.now() >= this.chaos.outageUntil) return this.rawAgent(frame);
+      if (this.chaos.bufferWhileDown) { this.outbox.push(frame); this.stats.buffered++; } else this.stats.lost++;
+    };
+    this.chaos.latencyMs > 0 ? setTimeout(deliver, this.chaos.latencyMs) : deliver();
+  }
+
+  // --------------------------------------------------------------- chaos
+
+  drop() { this.stats.drops++; for (const ws of [...this.agents]) ws.close(4000, 'chaos drop'); this.changed(); }
+  outage(ms) { this.chaos.outageUntil = this.now() + ms; this.drop(); }
+  setChaos(patch) { Object.assign(this.chaos, patch); this.changed(); }
+  kill(ext, silent) {
+    const s = this.sessions.get(ext);
+    if (!s) return;
+    if (silent) { s.state = 'ended'; s.endedBy = 'vanished'; this.system(s, 'client vanished (no event sent)'); this.changed(); }
+    else this.end(s, 'client', 'client left');
+  }
+  extend(ext, ms) {
+    const s = this.sessions.get(ext);
+    if (!s || s.state !== 'active') return;
+    s.endAt += this.t(ms); this.schedulePackEnd(s);
+    this.toAgent({ t: 'buy', ext, ms }); this.system(s, `Client bought ${Math.round(ms / 60000)} more minutes`); this.changed();
+  }
+
+  // ------------------------------------------------------------ snapshot
+
+  changed() {
+    if (this._pending) return;
+    this._pending = setTimeout(() => { this._pending = null; this.emit('changed'); }, 80);
+  }
+
+  snapshot() {
+    return {
+      now: this.now(), speed: this.speed, packMs: this.packMs,
+      agentConnected: this.agents.size, outageMs: Math.max(0, this.chaos.outageUntil - this.now()),
+      chaos: this.chaos, stats: { ...this.stats, outbox: this.outbox.length },
+      personas: ORDER.map((id) => ({ id, name: PERSONAS[id].name, temper: PERSONAS[id].temper })),
+      sessions: [...this.sessions.values()].slice(-30).reverse().map((s) => ({
+        ext: s.ext, name: s.name, temper: s.persona.temper, state: s.state, endedBy: s.endedBy,
+        turn: s.turn, clientTyping: s.clientTyping, advisorTyping: s.advisorTyping,
+        endAt: s.endAt, startedAt: s.startedAt, requestedAt: s.requestedAt, bought: s.bought,
+        transcript: s.transcript.slice(-80),
+      })),
+    };
+  }
+}

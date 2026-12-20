@@ -1,0 +1,14 @@
+{
+  "name": "mock-nebula",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A fake chat marketplace with scripted clients and a panel to break things. Stands in for Nebula while the real adapters are built.",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

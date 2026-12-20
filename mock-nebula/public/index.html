@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mock Nebula</title>
+<style>
+  :root{--bg:#f6f5f2;--panel:#fff;--ink:#1d1b18;--mute:#76716a;--line:#e4e1da;--acc:#5b4bdb;--ok:#1f8a4c;--warn:#b7791f;--bad:#c53030}
+  @media (prefers-color-scheme:dark){:root{--bg:#161513;--panel:#201e1b;--ink:#efece6;--mute:#9a948b;--line:#33302b;--acc:#8b7dff;--ok:#4cc27f;--warn:#e0a23a;--bad:#ff6b6b}}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;height:100vh;display:grid;grid-template-columns:280px 1fr 320px}
+  aside,main{overflow:auto;border-right:1px solid var(--line);min-height:0}
+  aside.right{border-right:0;border-left:1px solid var(--line);padding:14px}
+  h1{font-size:15px;margin:0;padding:14px 14px 4px}
+  .sub{padding:0 14px 10px;color:var(--mute);font-size:12px}
+  h2{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin:18px 0 8px}
+  .row{padding:10px 14px;border-top:1px solid var(--line);cursor:pointer;display:flex;gap:10px;align-items:center}
+  .row:hover,.row.sel{background:color-mix(in srgb,var(--acc) 9%,transparent)}
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--mute);flex:none}
+  .dot.requested{background:var(--warn);animation:p 1s infinite}.dot.active{background:var(--ok)}.dot.ended{background:var(--mute)}
+  @keyframes p{50%{opacity:.3}}
+  .name{font-weight:600}.meta{color:var(--mute);font-size:12px}
+  .grow{flex:1;min-width:0}
+  main{display:flex;flex-direction:column;background:var(--bg)}
+  .head{padding:12px 16px;border-bottom:1px solid var(--line);background:var(--panel);display:flex;gap:12px;align-items:center}
+  .thread{flex:1;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:6px}
+  .b{max-width:70%;padding:7px 11px;border-radius:14px;background:var(--panel);border:1px solid var(--line);align-self:flex-start;word-wrap:break-word}
+  .b.adv{align-self:flex-end;background:var(--acc);color:#fff;border-color:transparent}
+  .sys{align-self:center;color:var(--mute);font-size:12px}
+  .typing{color:var(--mute);font-size:12px;padding:0 16px 10px;height:22px}
+  button{font:inherit;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:6px 10px;border-radius:8px;cursor:pointer}
+  button:hover{border-color:var(--acc)}
+  button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+  button.bad{color:var(--bad)}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;border:1px solid var(--line)}
+  .pill.ok{color:var(--ok);border-color:var(--ok)}.pill.bad{color:var(--bad);border-color:var(--bad)}.pill.warn{color:var(--warn);border-color:var(--warn)}
+  label{display:flex;gap:8px;align-items:center;margin:6px 0}
+  input[type=range]{flex:1}
+  .stats{font:12px ui-monospace,Menlo,monospace;color:var(--mute);line-height:1.7}
+  .empty{padding:40px;color:var(--mute);text-align:center}
+</style>
+</head>
+<body>
+<aside>
+  <h1>Mock Nebula</h1>
+  <div class="sub">A fake marketplace for testing. Not a real site.</div>
+  <div id="list"></div>
+</aside>
+<main>
+  <div class="head" id="head"></div>
+  <div class="thread" id="thread"><div class="empty">Pick a request or a chat on the left.</div></div>
+  <div class="typing" id="typing"></div>
+</main>
+<aside class="right">
+  <div><span id="agent" class="pill bad">platform: not connected</span></div>
+  <h2>Send a client</h2>
+  <div class="grid" id="spawn"></div>
+  <label><input type="checkbox" id="auto"> Keep sending clients</label>
+  <h2>Break things</h2>
+  <div class="grid">
+    <button data-act="drop">Drop connection</button>
+    <button data-act="outage15">Site down 15 s</button>
+    <button data-act="outage60">Site down 60 s</button>
+    <button data-act="mute" id="mute">Go silent</button>
+  </div>
+  <label>Delay <input type="range" id="lat" min="0" max="3000" step="100" value="0"> <span id="latv">0 ms</span></label>
+  <label><input type="checkbox" id="buf" checked> Keep messages while platform is away</label>
+  <h2>Selected chat</h2>
+  <div class="grid">
+    <button data-act="extend">+2 min</button>
+    <button data-act="kill" class="bad">Client leaves</button>
+    <button data-act="vanish" class="bad" style="grid-column:span 2">Client vanishes (no event)</button>
+  </div>
+  <h2>Counters</h2>
+  <div class="stats" id="stats"></div>
+</aside>
+<script>
+let state = null, sel = null, ws;
+const $ = (id) => document.getElementById(id);
+const send = (o) => ws && ws.readyState === 1 && ws.send(JSON.stringify(o));
+const fmt = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+
+function connect() {
+  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ui');
+  ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.type === 'state') { state = m.state; render(); } };
+  ws.onclose = () => setTimeout(connect, 1000);
+}
+connect();
+
+$('spawn').onclick = (e) => { const p = e.target.dataset.p; if (p) send({ cmd: 'spawn', persona: p }); };
+$('auto').onchange = (e) => send({ cmd: 'auto', on: e.target.checked });
+$('buf').onchange = (e) => send({ cmd: 'chaos', patch: { bufferWhileDown: e.target.checked } });
+$('lat').oninput = (e) => { $('latv').textContent = e.target.value + ' ms'; send({ cmd: 'chaos', patch: { latencyMs: Number(e.target.value) } }); };
+document.querySelector('.right').addEventListener('click', (e) => {
+  const a = e.target.dataset.act; if (!a) return;
+  if (a === 'drop') send({ cmd: 'drop' });
+  if (a === 'outage15') send({ cmd: 'outage', ms: 15000 });
+  if (a === 'outage60') send({ cmd: 'outage', ms: 60000 });
+  if (a === 'mute') send({ cmd: 'chaos', patch: { muted: !state.chaos.muted } });
+  if (a === 'extend' && sel) send({ cmd: 'extend', ext: sel, ms: 120000 });
+  if (a === 'kill' && sel) send({ cmd: 'kill', ext: sel });
+  if (a === 'vanish' && sel) send({ cmd: 'kill', ext: sel, silent: true });
+});
+$('list').onclick = (e) => { const r = e.target.closest('.row'); if (r) { sel = r.dataset.ext; render(); } };
+
+function render() {
+  if (!state) return;
+  const a = $('agent');
+  a.textContent = state.outageMs > 0 ? 'site down ' + fmt(state.outageMs) : state.agentConnected ? 'platform: connected' : 'platform: not connected';
+  a.className = 'pill ' + (state.outageMs > 0 ? 'warn' : state.agentConnected ? 'ok' : 'bad');
+  if (!$('spawn').children.length) $('spawn').innerHTML = state.personas.map((p) => `<button data-p="${p.id}">${p.name}<br><span class="meta">${p.temper}</span></button>`).join('');
+  $('auto').checked = state.chaos.autoSpawn;
+  $('mute').classList.toggle('on', state.chaos.muted);
+  $('mute').textContent = state.chaos.muted ? 'Silent (click to talk)' : 'Go silent';
+  $('stats').innerHTML = Object.entries(state.stats).map(([k, v]) => `${k.padEnd(10, '\u00a0')} ${v}`).join('<br>');
+  $('list').innerHTML = state.sessions.map((s) => `
+    <div class="row ${s.ext === sel ? 'sel' : ''}" data-ext="${s.ext}">
+      <span class="dot ${s.state}"></span>
+      <div class="grow"><div class="name">${s.name} <span class="meta">${s.ext}</span></div>
+      <div class="meta">${s.state === 'active' ? 'chat · ' + fmt(s.endAt - state.now) + ' left' : s.state === 'requested' ? 'waiting for an advisor' : 'ended · ' + (s.endedBy ?? '')}</div></div>
+    </div>`).join('') || '<div class="empty">No requests yet.</div>';
+  const s = state.sessions.find((x) => x.ext === sel);
+  if (!s) return;
+  $('head').innerHTML = `<b>${s.name}</b><span class="pill">${s.temper}</span><span class="pill">${s.state}</span>${s.bought ? '<span class="pill ok">bought time</span>' : ''}<span class="meta">turn ${s.turn}</span>`;
+  const t = $('thread'); const atEnd = t.scrollHeight - t.scrollTop - t.clientHeight < 60;
+  t.innerHTML = s.transcript.map((m) => m.from === 'system' ? `<div class="sys">${esc(m.text)}</div>` : `<div class="b ${m.from === 'advisor' ? 'adv' : ''}">${esc(m.text)}</div>`).join('');
+  if (atEnd) t.scrollTop = t.scrollHeight;
+  $('typing').textContent = s.clientTyping ? s.name + ' is typing…' : s.advisorTyping ? 'advisor is typing…' : '';
+}
+const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+setInterval(() => state && render(), 1000);
+</script>
+</body>
+</html>
