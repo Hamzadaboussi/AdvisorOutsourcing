@@ -8,6 +8,8 @@ on:
       minutes:
         description: How long to keep it running
         default: "120"
+permissions:
+  contents: write
 jobs:
   host:
     runs-on: ubuntu-latest
@@ -38,6 +40,11 @@ jobs:
             echo "## Open these"
             echo "- Advisor app: $APP  (sign in: tok-amira / tok-karim / tok-sana)"
             echo "- Mock Nebula panel: $MOCK"
-          } | tee -a "$GITHUB_STEP_SUMMARY"
+          } | tee -a "$GITHUB_STEP_SUMMARY" links.md
+          # also publish the links on a branch so they can be read while the run is still going
+          git config user.name "github-actions"; git config user.email "actions@github.com"
+          git checkout -q --orphan hosting-links; git rm -rfq . >/dev/null 2>&1 || true
+          cp links.md LINKS.md 2>/dev/null || mv links.md LINKS.md
+          git add LINKS.md && git commit -qm "links" && git push -qf origin hosting-links
       - name: Keep alive
         run: sleep $(( ${{ inputs.minutes }} * 60 ))
