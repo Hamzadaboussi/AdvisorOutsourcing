@@ -1,0 +1,43 @@
+# Hosts the whole test setup on a GitHub runner and gives you public URLs (Cloudflare quick tunnels).
+# Run it: GitHub -> Actions -> "Host test setup" -> Run workflow. The URLs are in the run's Summary tab.
+# It stops by itself after `minutes` (max 300). Test data only: the URLs are public, anyone with the link can open them.
+name: Host test setup
+on:
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: How long to keep it running
+        default: "120"
+jobs:
+  host:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21", cache: maven }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: Build
+        run: bash scripts/build-all.sh
+      - name: Start
+        env: { CHROME_PATH: /usr/bin/google-chrome, HEADLESS: "true" }
+        run: bash scripts/start-all.sh
+      - name: Tunnels
+        run: |
+          curl -fsSL -o cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
+          chmod +x cloudflared
+          nohup ./cloudflared tunnel --no-autoupdate --url http://localhost:8080 > t-app.log 2>&1 &
+          nohup ./cloudflared tunnel --no-autoupdate --url http://localhost:4000 > t-mock.log 2>&1 &
+          for f in t-app.log t-mock.log; do
+            for i in $(seq 1 40); do grep -qo 'https://[a-z0-9-]*\.trycloudflare\.com' $f && break; sleep 1; done
+          done
+          APP=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' t-app.log | head -1)
+          MOCK=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' t-mock.log | head -1)
+          {
+            echo "## Open these"
+            echo "- Advisor app: $APP  (sign in: tok-amira / tok-karim / tok-sana)"
+            echo "- Mock Nebula panel: $MOCK"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Keep alive
+        run: sleep $(( ${{ inputs.minutes }} * 60 ))
