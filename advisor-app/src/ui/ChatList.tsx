@@ -1,29 +1,45 @@
 import { useMemo } from 'react';
 import { ranked } from '../state/reducer';
 import type { State } from '../state/types';
-import { fmtClock, useNow } from './hooks';
+import { Av, colOf, hhmm, mmss } from './avatar';
+import { useNow } from './hooks';
 
-export function ChatList({ st, select }: { st: State; select: (id: string) => void }) {
+export function ChatList({ st, select, q }: { st: State; select: (id: string) => void; q: string }) {
   const now = useNow(1000) + st.clockOffsetMs;
-  const list = useMemo(() => ranked(st), [st]);
-  if (!list.length) return <div className="empty">{st.presence === 'ONLINE' ? 'Waiting for a client…' : 'Go online to receive requests.'}</div>;
+  const all = useMemo(() => ranked(st), [st]);
+  const hit = (n: string) => !q || n.toLowerCase().includes(q.toLowerCase());
+  const live = all.filter((s) => s.state === 'ACTIVE' && hit(s.clientName));
+  const done = all.filter((s) => s.state !== 'ACTIVE' && hit(s.clientName));
+  const offers = st.offers.filter((o) => hit(o.clientName));
+  const row = (s: (typeof all)[number], i: number | null) => {
+    const last = [...s.messages].reverse().find((m) => m.dir !== 'sys');
+    const waitingSince = (() => { const l = s.messages[s.messages.length - 1]; return s.state === 'ACTIVE' && l?.dir === 'in' ? Date.parse(l.ts) : 0; })();
+    return (
+      <button key={s.id} className={`li cl${st.selected === s.id ? ' on' : ''}`} style={{ ['--cc' as string]: colOf(s.clientName) }} onClick={() => select(s.id)}>
+        {i !== null && <span className={`rk${i === 0 && waitingSince ? ' first' : ''}`}>{i + 1}</span>}
+        <Av name={s.clientName} size={46} />
+        <div className="body">
+          <div className="r1"><strong>{s.clientName}</strong><span className="time">{last ? hhmm(last.ts) : ''}</span></div>
+          <div className="r2"><span className={`sn${s.typing ? ' ty' : ''}`}>{s.typing ? <>typing<span className="tdots"><i /><i /><i /></span></> : last ? (last.dir === 'out' ? 'You: ' : '') + last.text : ''}</span></div>
+          <div className="r3">{s.state !== 'ACTIVE' ? <span className="okk">Closed · write your note</span> : waitingSince ? <span className="wait">Waiting for you · {mmss(now - waitingSince)}</span> : <span className="okk">Replied</span>}</div>
+        </div>
+      </button>
+    );
+  };
   return (
-    <div className="chatlist">
-      {list.map((s) => {
-        const last = [...s.messages].reverse().find((m) => m.dir !== 'sys');
-        const waiting = last?.dir === 'in';
-        const left = Date.parse(s.endAt) - now;
-        return (
-          <button key={s.id} className={`chatrow ${st.selected === s.id ? 'sel' : ''}`} onClick={() => select(s.id)}>
-            <span className={`avatar c${s.clientName.charCodeAt(0) % 6}`}>{s.clientName[0]}</span>
-            <span className="cr-main">
-              <span className="cr-top"><b>{s.clientName}</b>{s.state === 'ACTIVE' ? <span className={`clock ${left < 30000 ? 'red' : left < 60000 ? 'amber' : ''}`}>{fmtClock(left)}</span> : <span className="tag">closed</span>}</span>
-              <span className="cr-last">{s.typing ? 'typing…' : last ? (last.dir === 'out' ? 'You: ' : '') + last.text : 'No messages yet'}</span>
-            </span>
-            {waiting && s.state === 'ACTIVE' && <span className="wait" title="The client is waiting for you" />}
-          </button>
-        );
-      })}
+    <div id="list">
+      {offers.length > 0 && <div className="lab"><span>Waiting for you</span><span>{offers.length}</span></div>}
+      {offers.map((o) => (
+        <div className="inc" key={o.sessionId}>
+          <div className="ring" style={{ ['--p' as string]: Math.max(0, ((Date.parse(o.offerExpiresAt) - now) / 45000) * 100) }}><Av name={o.clientName} size={46} /></div>
+          <div className="body"><div className="r1"><strong>{o.clientName}</strong></div><p className="q">New paid session · accept in <span className="mono">{mmss(Date.parse(o.offerExpiresAt) - now)}</span></p></div>
+        </div>
+      ))}
+      <div className="lab"><span>Live · longest wait first</span><span>{live.length}</span></div>
+      {!live.length && <p className="emp">No active chats. {st.presence === 'ONLINE' ? 'You are online. Requests appear as full-screen alerts.' : 'Go online to start receiving requests.'}</p>}
+      {live.map((s, i) => row(s, i))}
+      {done.length > 0 && <div className="lab"><span>Closed</span><span>{done.length}</span></div>}
+      {done.map((s) => row(s, null))}
     </div>
   );
 }

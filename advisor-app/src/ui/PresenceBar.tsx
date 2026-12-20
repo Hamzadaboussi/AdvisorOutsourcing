@@ -1,29 +1,26 @@
 import type { Actions } from '../actions';
 import type { State } from '../state/types';
 
-const LABEL: Record<string, string> = { ONLINE: 'Online', OFFLINE: 'Offline', PAUSED: 'Paused', BUSY: 'Busy' };
-const HINT: Record<string, string> = {
-  ONLINE: 'You will receive requests',
-  OFFLINE: 'You will not receive requests',
-  PAUSED: 'No new requests until you resume',
-  BUSY: 'Two chats running, no new requests',
+const PRES: Record<string, [string, string]> = {
+  OFFLINE: ['OFFLINE', 'You are not receiving requests'],
+  ONLINE: ['ONLINE', 'Taking requests. Each one rings full screen'],
+  BUSY: ['BUSY', '2 chats running. New requests go to the next advisor'],
+  PAUSED: ['PAUSED', 'No new requests. Your chats continue'],
 };
 
 export function PresenceBar({ st, actions }: { st: State; actions: Actions }) {
-  const live = Object.values(st.sessions).filter((s) => s.state === 'ACTIVE').length;
+  const p = st.presence;
+  const [t, h] = PRES[p];
+  const sel = p === 'OFFLINE' ? 'offline' : p === 'PAUSED' ? 'pause' : 'online';
+  const btn = (k: string, label: string, fn: () => void) => <button key={k} className={sel === k ? 'on' : ''} onClick={fn}>{label}</button>;
   return (
-    <div className={`presence p-${st.presence.toLowerCase()}`}>
-      <div className="p-top">
-        <span className="p-dot" />
-        <div className="p-text">
-          <div className="p-state">{LABEL[st.presence]}{st.presence === 'BUSY' ? ` · ${live} chats` : ''}</div>
-          <div className="p-hint">{HINT[st.presence]}</div>
-        </div>
-      </div>
-      <div className="seg" role="group" aria-label="Status">
-        <button className={st.presence === 'OFFLINE' ? 'on' : ''} onClick={() => actions.setPresence('OFFLINE')}>Offline</button>
-        <button className={st.presence === 'PAUSED' ? 'on' : ''} onClick={() => actions.setPresence('PAUSED')}>Pause</button>
-        <button className={st.presence === 'ONLINE' || st.presence === 'BUSY' ? 'on' : ''} onClick={() => actions.setPresence('ONLINE')}>Online</button>
+    <div className={`presbar ${p.toLowerCase()}`}>
+      <span className="pd" />
+      <div className="pt"><b>{t}</b><span>{h}</span></div>
+      <div className="pseg" role="group" aria-label="Availability">
+        {btn('offline', 'Offline', () => actions.setPresence('OFFLINE'))}
+        {btn('online', p === 'PAUSED' ? 'Resume' : 'Online', () => actions.setPresence('ONLINE'))}
+        {btn('pause', 'Pause', () => actions.setPresence('PAUSED'))}
       </div>
     </div>
   );

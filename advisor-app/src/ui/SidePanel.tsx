@@ -6,18 +6,20 @@ import type { Sess, State } from '../state/types';
 
 const COACH_REFRESH_MS = 30_000;
 
-export function SidePanel({ st, s, actions, ai, onUse }: {
-  st: State; s: Sess; actions: Actions; ai: AIProvider; onUse: (lines: string[]) => void;
+export function SidePanel({ st, s, actions, ai, onUse, onClose }: {
+  st: State; s: Sess; actions: Actions; ai: AIProvider; onUse: (lines: string[]) => void; onClose: () => void;
 }) {
   const [tab, setTab] = useState<'coach' | 'studio'>('coach');
   return (
-    <aside className="side">
-      <div className="tabs">
+    <aside className="drawer" aria-label="AI studio">
+      <header><div><strong>AI studio</strong><span className="small muted">{ai.name}</span></div><button className="x" onClick={onClose} aria-label="Close">×</button></header>
+      <div className="dtabs">
         <button className={tab === 'coach' ? 'on' : ''} onClick={() => setTab('coach')}>Coach</button>
         <button className={tab === 'studio' ? 'on' : ''} onClick={() => setTab('studio')}>Studio</button>
-        <span className="grow" /><span className="tag" title="Where the suggestions come from">{ai.name}</span>
       </div>
-      {tab === 'coach' ? <Coach st={st} s={s} ai={ai} onUse={onUse} /> : <Studio st={st} s={s} actions={actions} ai={ai} onUse={onUse} />}
+      <div className="dscroll">
+        {tab === 'coach' ? <Coach st={st} s={s} ai={ai} onUse={onUse} /> : <Studio st={st} s={s} actions={actions} ai={ai} onUse={onUse} />}
+      </div>
     </aside>
   );
 }
@@ -52,7 +54,7 @@ function Coach({ st, s, ai, onUse }: { st: State; s: Sess; ai: AIProvider; onUse
     <div className="panel">
       <div className="panel-bar">
         <span className="muted small">{stale ? 'New messages since the last read' : readAt ? 'Up to date' : 'Reading…'}</span>
-        <button onClick={() => void read()} disabled={busy}>{busy ? 'Reading…' : 'Refresh'}</button>
+        <button className="btn" onClick={() => void read()} disabled={busy}>{busy ? 'Reading…' : 'Refresh'}</button>
       </div>
       {!out ? <div className="empty">Reading the conversation…</div> : (
         <>
@@ -65,7 +67,7 @@ function Coach({ st, s, ai, onUse }: { st: State; s: Sess; ai: AIProvider; onUse
             <h4>Say now</h4>
             {out.short.map((l, i) => <p key={i} className="say">{l}</p>)}
             <p className="say hook">{out.hook}</p>
-            <button className="primary" onClick={() => onUse([...out.short, out.hook])}>Use this</button>
+            <button className="btn ai" onClick={() => onUse([...out.short, out.hook])}>Use this</button>
           </section>
           <section className="card">
             <h4>Keep it going</h4>
@@ -76,7 +78,7 @@ function Coach({ st, s, ai, onUse }: { st: State; s: Sess; ai: AIProvider; onUse
             {out.tarot.map((c) => (
               <div key={c.card} className="tarot">
                 <div><b>{c.card}</b><div className="muted small">{c.line}</div></div>
-                <button onClick={() => onUse([`i pulled ${c.card.toLowerCase()}`, c.line])}>Use</button>
+                <button className="btn" onClick={() => onUse([`i pulled ${c.card.toLowerCase()}`, c.line])}>Use</button>
               </div>
             ))}
           </section>
@@ -110,15 +112,15 @@ function Studio({ st, s, actions, ai, onUse }: { st: State; s: Sess; actions: Ac
       <label className="small muted">What do you want to say?
         <textarea value={idea} rows={4} onChange={(e) => setIdea(e.target.value)} placeholder="Rough idea, in your own words. The studio turns it into short messages." />
       </label>
-      <button className="primary" disabled={!idea.trim() || busy} onClick={() => void make()}>{busy ? 'Writing…' : 'Write it'}</button>
+      <button className="btn ai" disabled={!idea.trim() || busy} onClick={() => void make()}>{busy ? 'Writing…' : 'Write it'}</button>
       {lines.length > 0 && (
         <section className="card">
           <h4>{lines.length} messages</h4>
           {lines.map((l, i) => <input key={i} className="lineedit" value={l} onChange={(e) => setLines(lines.map((x, j) => (j === i ? e.target.value : x)))} />)}
           <div className="row">
-            <button className="primary" disabled={closed || left > 0} onClick={() => void run()}>Send as {lines.length} messages</button>
-            <button onClick={() => onUse(lines)}>Put in composer</button>
-            {left > 0 && <button className="danger" onClick={() => { stop.current.stopped = true; }}>Stop ({left} left)</button>}
+            <button className="btn brand" disabled={closed || left > 0} onClick={() => void run()}>Send as {lines.length} messages</button>
+            <button className="btn" onClick={() => onUse(lines)}>Put in composer</button>
+            {left > 0 && <button className="btn accent" onClick={() => { stop.current.stopped = true; }}>Stop ({left} left)</button>}
           </div>
         </section>
       )}

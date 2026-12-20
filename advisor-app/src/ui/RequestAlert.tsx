@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import type { Actions } from '../actions';
 import type { State } from '../state/types';
+import { Av, colOf, mmss } from './avatar';
 import { useNow } from './hooks';
 
 export function RequestAlert({ st, actions }: { st: State; actions: Actions }) {
@@ -14,15 +15,17 @@ export function RequestAlert({ st, actions }: { st: State; actions: Actions }) {
   }, [offer, actions]);
   if (!offer) return null;
   const left = Math.max(0, Date.parse(offer.offerExpiresAt) - now);
-  const pct = Math.min(100, (left / 45000) * 100);
+  const off = st.link !== 'live';
   return (
-    <div className="alert" role="alertdialog" aria-label="New client request">
-      <div className="alert-card">
-        <div className="ring" style={{ ['--pct' as string]: pct }}><span>{Math.ceil(left / 1000)}</span></div>
-        <h2>{offer.clientName} wants to talk</h2>
-        {offer.clientHint && <p className="muted">“{offer.clientHint}”</p>}
-        <button className="primary big" autoFocus onClick={() => void actions.claim(offer.sessionId)}>Accept <kbd>Enter</kbd></button>
-        {st.offers.length > 1 && <p className="muted small">{st.offers.length - 1} more waiting</p>}
+    <div className="alertbg" role="alertdialog" aria-modal="true" aria-label="New client request">
+      <div className="acard" style={{ ['--cc' as string]: colOf(offer.clientName) }}>
+        <div className="top"><span>New paid session</span>{st.offers.length > 1 && <span className="more">+{st.offers.length - 1} more waiting</span>}</div>
+        <div className="bigring" style={{ ['--p' as string]: Math.min(100, (left / 45000) * 100) }}><Av name={offer.clientName} size={96} /></div>
+        <h2>{offer.clientName}</h2>
+        {offer.clientHint && <blockquote>“{offer.clientHint}”</blockquote>}
+        <div className="cd">Accept within <span className="mono">{mmss(left)}</span></div>
+        <div className="btns"><button className="btn accent big" autoFocus disabled={off} onClick={() => void actions.claim(offer.sessionId)}>Accept and start</button></div>
+        <p className="small muted" style={{ margin: 0 }}>{off ? 'Connection is not live, so accepting is paused.' : 'Press Enter to accept.'}</p>
       </div>
     </div>
   );
