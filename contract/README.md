@@ -138,3 +138,14 @@ Adapters report; the core decides. An adapter never talks to advisors directly.
 | `send_message` to the message on the channel (gates included) | under 400 ms |
 | offer shown to claim acknowledged | under 150 ms |
 | reconnect to fully replayed | under 2 s for 1,000 missed events |
+
+## Amendments (kept in step with the code)
+
+- Acks carry a `data` field (e.g. the stored message for `send_message`).
+- `takeover` exists as a command and as admin REST.
+- `ChannelAdapter.sendMessage(ext, messageId, text)` must confirm delivery or throw; `messageId` is the idempotency key, so a retry cannot reach the client twice.
+- Close reason `ADVISOR_HANGUP` was added (TIME, CLIENT_HANGUP, ADVISOR_HANGUP, CHANNEL_LOST).
+- WebSocket `since=-1` means live only, no replay.
+- `GET /me/state` returns the snapshot (read `lastSeq` first, then open the socket with `since=lastSeq`). `GET /me/ai-instructions` returns the latest version per kind.
+- Messages can be `FAILED` with a `reason` when the site refuses them (non-retryable).
+- Delivery is at-least-once on the wire and exactly-once in effect, through `clientMsgId` on the way in and `messageId` on the way to the site.

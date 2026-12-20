@@ -1,0 +1,127 @@
+import type { Store } from '../state/store';
+
+export interface Ack {
+  ack: string;
+  ok: boolean;
+  data?: any;
+  error?: string;
+  message?: string;
+  extra?: string;
+}
+
+interface Pending {
+  resolve: (a: Ack) => void;
+  reject: (e: Error) => void;
+  timer: ReturnType<typeof setTimeout>;
+}
+
+/** The one connection to the platform: snapshot first, then the live socket with replay on every reconnect. */
+export class Backend {
+  private ws: WebSocket | null = null;
+  private n = 0;
+  private attempts = 0;
+  private pending = new Map<string, Pending>();
+  private heartbeat: ReturnType<typeof setInterval> | null = null;
+  private lastFrameAt = 0;
+  private stopped = false;
+  private outbox: { json: string; resolve: (a: Ack) => void; reject: (e: Error) => void }[] = [];
+
+  constructor(private base: string, private token: string, private store: Store) {}
+
+  async start(): Promise<void> {
+    await this.loadSnapshot();
+    this.connect();
+  }
+
+  stop() {
+    this.stopped = true;
+    if (this.heartbeat) clearInterval(this.heartbeat);
+    this.ws?.close();
+  }
+
+  private async rest(path: string): Promise<any> {
+    const r = await fetch(this.base + path, { headers: { authorization: 'Bearer ' + this.token } });
+    if (!r.ok) throw new Error(`${path}: ${r.status}`);
+    return r.json();
+  }
+
+  async loadSnapshot() {
+    const snap = await this.rest('/me/state');
+    this.store.dispatch({ type: 'snapshot', snap });
+    try {
+      this.store.dispatch({ type: 'instructions', items: await this.rest('/me/ai-instructions') });
+    } catch {
+      /* instructions are optional for the workspace itself */
+    }
+  }
+
+  private connect() {
+    if (this.stopped) return;
+    const url = this.base.replace(/^http/, 'ws') + `/ws?token=${encodeURIComponent(this.token)}&since=${this.store.getState().lastSeq}`;
+    const ws = new WebSocket(url);
+    this.ws = ws;
+    ws.onopen = () => {
+      this.attempts = 0;
+      this.lastFrameAt = Date.now();
+      this.store.dispatch({ type: 'link', link: 'live' });
+      this.flushOutbox();
+      if (this.heartbeat) clearInterval(this.heartbeat);
+      this.heartbeat = setInterval(() => {
+        if (Date.now() - this.lastFrameAt > 40_000) { ws.close(); return; } // silent for too long: treat as dead
+        void this.cmd({ cmd: 'ping' }, 10_000).catch(() => ws.close());
+      }, 15_000);
+    };
+    ws.onmessage = (e) => {
+      this.lastFrameAt = Date.now();
+      const f = JSON.parse(e.data);
+      if (f.ack) {
+        const p = this.pending.get(f.ack);
+        if (p) { clearTimeout(p.timer); this.pending.delete(f.ack); p.resolve(f); }
+        return;
+      }
+      if (f.type === 'hello') {
+        // the server clock is the one that counts for the pack timer
+        this.store.dispatch({ type: 'clock', serverTime: f.serverTime });
+        return;
+      }
+      this.store.dispatch({ type: 'event', ev: f });
+    };
+    ws.onclose = () => {
+      if (this.heartbeat) clearInterval(this.heartbeat);
+      for (const [id, p] of this.pending) { clearTimeout(p.timer); p.reject(new Error('connection lost')); this.pending.delete(id); }
+      if (this.stopped) return;
+      this.store.dispatch({ type: 'link', link: 'recovering' });
+      const wait = Math.min(5000, 400 * 2 ** Math.min(this.attempts++, 4));
+      setTimeout(() => this.connect(), wait);
+    };
+    ws.onerror = () => ws.close();
+  }
+
+  cmd(c: Record<string, unknown>, timeoutMs = 6000): Promise<Ack> {
+    const id = 'a' + ++this.n;
+    const json = JSON.stringify({ id, ...c });
+    return new Promise<Ack>((resolve, reject) => {
+      if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+        // not connected: hold it and send when the link is back. Sends are idempotent by clientMsgId.
+        if (c.cmd === 'send_message' || c.cmd === 'save_note') { this.outbox.push({ json, resolve, reject }); return; }
+        reject(new Error('not connected'));
+        return;
+      }
+      this.send(id, json, timeoutMs, resolve, reject);
+    });
+  }
+
+  private send(id: string, json: string, timeoutMs: number, resolve: (a: Ack) => void, reject: (e: Error) => void) {
+    const timer = setTimeout(() => { this.pending.delete(id); reject(new Error('timeout')); }, timeoutMs);
+    this.pending.set(id, { resolve, reject, timer });
+    this.ws!.send(json);
+  }
+
+  private flushOutbox() {
+    const held = this.outbox.splice(0);
+    for (const h of held) {
+      const id = JSON.parse(h.json).id as string;
+      this.send(id, h.json, 8000, h.resolve, h.reject);
+    }
+  }
+}

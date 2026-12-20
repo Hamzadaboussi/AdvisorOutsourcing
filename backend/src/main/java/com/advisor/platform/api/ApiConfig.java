@@ -25,6 +25,7 @@ public class ApiConfig implements WebMvcConfigurer {
     @Override
     public void addCorsMappings(CorsRegistry r) {
         r.addMapping("/api/**").allowedOriginPatterns("*").allowedMethods("*").allowedHeaders("*");
+        r.addMapping("/me/**").allowedOriginPatterns("*").allowedMethods("*").allowedHeaders("*");
     }
 
     @Override
@@ -48,6 +49,22 @@ public class ApiConfig implements WebMvcConfigurer {
                 return true;
             }
         }).addPathPatterns("/api/**");
+        // any signed-in advisor may read his own state and the current AI instructions
+        registry.addInterceptor(new HandlerInterceptor() {
+            @Override
+            public boolean preHandle(HttpServletRequest req, HttpServletResponse res, Object handler) throws Exception {
+                if ("OPTIONS".equals(req.getMethod())) return true;
+                String h = req.getHeader("Authorization");
+                String token = h != null && h.startsWith("Bearer ") ? h.substring(7) : null;
+                Principal p = auth.resolve(token).orElse(null);
+                if (p == null) {
+                    res.sendError(401, "token required");
+                    return false;
+                }
+                req.setAttribute("principal", p);
+                return true;
+            }
+        }).addPathPatterns("/me/**");
     }
 
     @RestControllerAdvice
