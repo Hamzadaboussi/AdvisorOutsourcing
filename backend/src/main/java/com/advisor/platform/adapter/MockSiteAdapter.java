@@ -1,0 +1,198 @@
+package com.advisor.platform.adapter;
+
+import com.advisor.platform.core.Props;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.WebSocket;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.stereotype.Component;
+
+/**
+ * Talks to the mock marketplace site over its agent socket. It stands in for the real scraping
+ * adapter: same events in, same commands out, and the same failure modes (drops, silence, restarts).
+ */
+@Component
+@ConditionalOnProperty(prefix = "advisor.mock-site", name = "enabled", havingValue = "true")
+public class MockSiteAdapter implements ChannelAdapter {
+    private static final Logger log = LoggerFactory.getLogger(MockSiteAdapter.class);
+    private static final long PONG_TIMEOUT_MS = 12_000;
+    private static final long DOWN_AFTER_MS = 15_000;
+
+    private final Props props;
+    private final ObjectMapper om;
+    private final ScheduledThreadPoolExecutor scheduler;
+    private final HttpClient http = HttpClient.newHttpClient();
+    private final AtomicBoolean connecting = new AtomicBoolean(false);
+
+    private volatile AdapterSink sink;
+    private volatile WebSocket ws;
+    private volatile AdapterHealth health = AdapterHealth.DOWN;
+    private volatile boolean stopped;
+    private volatile long lastPong;
+    private volatile long disconnectedSince = System.currentTimeMillis();
+    private volatile int attempts;
+
+    public MockSiteAdapter(Props props, ObjectMapper om, ScheduledThreadPoolExecutor scheduler) {
+        this.props = props;
+        this.om = om;
+        this.scheduler = scheduler;
+    }
+
+    public String channel() { return "mock-nebula"; }
+    public String accountId() { return props.mockSite().accountId(); }
+    public AdapterHealth health() { return health; }
+
+    public void start(AdapterSink sink) {
+        this.sink = sink;
+        stopped = false;
+        connect();
+        scheduler.scheduleWithFixedDelay(this::watchdog, 2, 2, TimeUnit.SECONDS);
+    }
+
+    public void stop() {
+        stopped = true;
+        WebSocket w = ws;
+        if (w != null) w.sendClose(WebSocket.NORMAL_CLOSURE, "bye");
+    }
+
+    // ------------------------------------------------------------- commands
+
+    public void accept(String ext) { send("accept", ext, null, null); }
+    public void sendMessage(String ext, String text) { send("send", ext, text, null); }
+    public void setTyping(String ext, boolean typing) { send("typing", ext, null, typing); }
+    public void hangUp(String ext) { send("hangup", ext, null, null); }
+
+    private void send(String t, String ext, String text, Boolean on) {
+        WebSocket w = ws;
+        if (w == null) throw new IllegalStateException("channel is down");
+        ObjectNode n = om.createObjectNode().put("t", t).put("ext", ext);
+        if (text != null) n.put("text", text);
+        if (on != null) n.put("on", on);
+        try {
+            w.sendText(n.toString(), true).get(2, TimeUnit.SECONDS);
+        } catch (Exception e) {
+            throw new IllegalStateException("send failed: " + e.getMessage(), e);
+        }
+    }
+
+    // ----------------------------------------------------------- connection
+
+    private void connect() {
+        if (stopped || !connecting.compareAndSet(false, true)) return;
+        http.newWebSocketBuilder().connectTimeout(Duration.ofSeconds(3))
+                .buildAsync(URI.create(props.mockSite().url()), new Listener())
+                .whenComplete((w, err) -> {
+                    connecting.set(false);
+                    if (err != null) {
+                        log.debug("mock site not reachable: {}", err.toString());
+                        onLost();
+                    }
+                });
+    }
+
+    private void onLost() {
+        WebSocket w = ws;
+        ws = null;
+        if (w != null) {
+            try { w.abort(); } catch (Exception ignored) { }
+        }
+        if (health == AdapterHealth.LIVE) {
+            disconnectedSince = System.currentTimeMillis();
+            report(AdapterHealth.RECOVERING);
+        }
+        if (stopped) return;
+        long backoff = Math.min(8000, 500L << Math.min(attempts++, 4));
+        scheduler.schedule(this::connect, backoff, TimeUnit.MILLISECONDS);
+    }
+
+    private void report(AdapterHealth h) {
+        if (h == health) return;
+        health = h;
+        AdapterSink s = sink;
+        if (s != null) s.channelState(h);
+    }
+
+    private void watchdog() {
+        if (stopped) return;
+        WebSocket w = ws;
+        long now = System.currentTimeMillis();
+        if (w != null) {
+            try {
+                w.sendText("{\"t\":\"ping\"}", true);
+            } catch (Exception ignored) { }
+            if (now - lastPong > PONG_TIMEOUT_MS) {
+                log.warn("mock site silent for {} ms, reconnecting", now - lastPong);
+                onLost();
+            }
+        } else if (health == AdapterHealth.RECOVERING && now - disconnectedSince > DOWN_AFTER_MS) {
+            report(AdapterHealth.DOWN);
+        }
+    }
+
+    private class Listener implements WebSocket.Listener {
+        private final StringBuilder buf = new StringBuilder();
+
+        @Override
+        public void onOpen(WebSocket w) {
+            ws = w;
+            attempts = 0;
+            lastPong = System.currentTimeMillis();
+            report(AdapterHealth.LIVE);
+            w.request(1);
+        }
+
+        @Override
+        public CompletionStage<?> onText(WebSocket w, CharSequence data, boolean last) {
+            buf.append(data);
+            if (last) {
+                String json = buf.toString();
+                buf.setLength(0);
+                try {
+                    handle(om.readTree(json));
+                } catch (Exception e) {
+                    log.warn("bad frame from mock site: {}", e.toString());
+                }
+            }
+            w.request(1);
+            return null;
+        }
+
+        @Override
+        public CompletionStage<?> onClose(WebSocket w, int code, String reason) {
+            if (ws == w) onLost();
+            return null;
+        }
+
+        @Override
+        public void onError(WebSocket w, Throwable error) {
+            if (ws == w) onLost();
+        }
+    }
+
+    private void handle(JsonNode n) {
+        String t = n.path("t").asText();
+        String ext = n.path("ext").asText(null);
+        AdapterSink s = sink;
+        if (s == null) return;
+        switch (t) {
+            case "pong" -> lastPong = System.currentTimeMillis();
+            case "offer" -> s.offer(ext, n.path("name").asText("Client"), n.path("hint").asText(""));
+            case "msg" -> s.clientMessage(ext, n.path("text").asText(""), n.hasNonNull("ts") ? Instant.parse(n.get("ts").asText()) : null);
+            case "typing" -> s.clientTyping(ext, n.path("on").asBoolean());
+            case "end" -> s.clientEnded(ext);
+            case "buy" -> s.clientBoughtTime(ext, n.path("ms").asLong(300_000));
+            default -> log.debug("ignored frame {}", t);
+        }
+    }
+}

@@ -1,0 +1,8 @@
+advisor:
+  pack-ms: 2500
+  offer-ms: 1500
+  warn-seconds: [1]
+  mock-site:
+    enabled: false
+  channel-lost-ms: 1500
+  presence-grace-ms: 400

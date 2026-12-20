@@ -1,0 +1,26 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: platform-backend
+  datasource:
+    url: ${DB_URL:jdbc:h2:mem:platform;MODE=PostgreSQL;DB_CLOSE_DELAY=-1}
+    username: ${DB_USER:sa}
+    password: ${DB_PASSWORD:}
+  flyway:
+    enabled: true
+
+advisor:
+  pack-ms: 300000
+  offer-ms: 45000
+  warn-seconds: [60, 30]
+  max-active-per-advisor: 2
+  admin-token: ${ADMIN_TOKEN:dev-admin-token}
+  seed-demo-advisors: true
+  mock-site:
+    enabled: true
+    url: ${MOCK_SITE_URL:ws://localhost:4000/agent}
+    account-id: acc-1
+  channel-lost-ms: 90000
+  presence-grace-ms: 8000

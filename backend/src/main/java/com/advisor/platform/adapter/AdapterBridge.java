@@ -1,0 +1,73 @@
+package com.advisor.platform.adapter;
+
+import com.advisor.platform.core.MessageService;
+import com.advisor.platform.core.Props;
+import com.advisor.platform.core.SessionService;
+import java.time.Instant;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.stereotype.Component;
+
+/** Connects each adapter's reports to the core, and starts the adapters once the app is ready. */
+@Component
+public class AdapterBridge {
+    private static final Logger log = LoggerFactory.getLogger(AdapterBridge.class);
+
+    private final AdapterRegistry registry;
+    private final SessionService sessions;
+    private final MessageService messages;
+    private final Props props;
+    private final ScheduledThreadPoolExecutor scheduler;
+    private final Map<String, ScheduledFuture<?>> lostTimers = new ConcurrentHashMap<>();
+
+    public AdapterBridge(AdapterRegistry registry, SessionService sessions, MessageService messages, Props props,
+                         ScheduledThreadPoolExecutor scheduler) {
+        this.registry = registry;
+        this.sessions = sessions;
+        this.messages = messages;
+        this.props = props;
+        this.scheduler = scheduler;
+    }
+
+    @EventListener(ApplicationReadyEvent.class)
+    public void startAll() {
+        for (ChannelAdapter a : registry.all()) {
+            a.start(sinkFor(a.accountId()));
+            log.info("adapter {} started for account {}", a.channel(), a.accountId());
+        }
+    }
+
+    public AdapterSink sinkFor(String accountId) {
+        return new AdapterSink() {
+            public void offer(String ext, String name, String hint) { sessions.offer(accountId, ext, name, hint); }
+            public void clientMessage(String ext, String text, Instant ts) { messages.clientMessage(accountId, ext, text, ts); }
+            public void clientTyping(String ext, boolean typing) { messages.clientTyping(accountId, ext, typing); }
+            public void clientEnded(String ext) { sessions.clientEnded(accountId, ext); }
+            public void clientBoughtTime(String ext, long extraMs) { sessions.extend(accountId, ext, extraMs); }
+            public void channelState(AdapterHealth state) { onChannelState(accountId, state); }
+        };
+    }
+
+    void onChannelState(String accountId, AdapterHealth state) {
+        boolean changed = registry.set(accountId, state);
+        if (!changed) return;
+        if (state == AdapterHealth.LIVE) {
+            ScheduledFuture<?> t = lostTimers.remove(accountId);
+            if (t != null) t.cancel(false);
+            int n = messages.flushQueued(accountId);
+            if (n > 0) log.info("channel {} recovered, {} held messages sent", accountId, n);
+        } else {
+            lostTimers.computeIfAbsent(accountId, k -> scheduler.schedule(() -> {
+                lostTimers.remove(accountId);
+                if (registry.health(accountId) != AdapterHealth.LIVE) sessions.channelLost(accountId);
+            }, props.channelLostMs(), TimeUnit.MILLISECONDS));
+        }
+    }
+}
