@@ -7,7 +7,7 @@ export interface Msg {
   dir: 'in' | 'out' | 'sys';
   text: string;
   ts: string;
-  status?: 'QUEUED' | 'SENT' | 'FAILED';
+  status?: 'QUEUED' | 'SENT' | 'LOST' | 'FAILED';
   /** Typed here, not yet confirmed by the server. */
   pending?: boolean;
   /** The id this app made up so a repeated send is recognised. */

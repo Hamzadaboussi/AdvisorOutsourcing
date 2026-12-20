@@ -6,3 +6,10 @@ advisor:
     enabled: false
   channel-lost-ms: 1500
   presence-grace-ms: 400
+  assert:
+    offer-seen-ms: 1200
+    accept-ms: 1600
+    hangup-ms: 1500
+    msg-ack-ms: 1200
+  reconcile-ms: 3600000
+  reconcile-settle-ms: 300

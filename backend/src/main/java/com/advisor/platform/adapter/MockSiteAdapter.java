@@ -82,6 +82,13 @@ public class MockSiteAdapter implements ChannelAdapter {
     public void accept(String ext) { send("accept", ext, null, null, null); }
     public void setTyping(String ext, boolean typing) { send("typing", ext, null, typing, null); }
     public void hangUp(String ext) { send("hangup", ext, null, null, null); }
+    public void requestSync(String ext) {
+        try {
+            send("sync", ext, null, null, null);
+        } catch (IllegalStateException ignored) {
+            // channel is down: the next check after recovery will do it
+        }
+    }
 
     /** Waits for the site to confirm the message; the message id lets the site ignore a repeat. */
     public void sendMessage(String ext, String messageId, String text) {
@@ -105,7 +112,8 @@ public class MockSiteAdapter implements ChannelAdapter {
     private void send(String t, String ext, String text, Boolean on, String cid) {
         WebSocket w = ws;
         if (w == null) throw new IllegalStateException("channel is down");
-        ObjectNode n = om.createObjectNode().put("t", t).put("ext", ext);
+        ObjectNode n = om.createObjectNode().put("t", t);
+        if (ext != null) n.put("ext", ext);
         if (text != null) n.put("text", text);
         if (on != null) n.put("on", on);
         if (cid != null) n.put("cid", cid);
@@ -229,7 +237,21 @@ public class MockSiteAdapter implements ChannelAdapter {
                 if (f != null) f.completeExceptionally(new IllegalArgumentException(n.path("reason").asText("rejected")));
             }
             case "offer" -> sinkExec.execute(() -> s.offer(ext, n.path("name").asText("Client"), n.path("hint").asText("")));
-            case "msg" -> sinkExec.execute(() -> s.clientMessage(ext, n.path("text").asText(""), n.hasNonNull("ts") ? Instant.parse(n.get("ts").asText()) : null));
+            case "msg" -> sinkExec.execute(() -> s.clientMessage(ext, n.path("text").asText(""), n.hasNonNull("ts") ? Instant.parse(n.get("ts").asText()) : null, n.path("n").asInt(0)));
+            case "started" -> sinkExec.execute(() -> s.siteStarted(ext));
+            case "closed" -> sinkExec.execute(() -> s.siteClosed(ext));
+            case "thread" -> {
+                java.util.List<AdapterSink.ThreadMsg> msgs = new java.util.ArrayList<>();
+                for (JsonNode m : n.path("msgs")) msgs.add(new AdapterSink.ThreadMsg(m.path("from").asText(), m.path("text").asText("")));
+                sinkExec.execute(() -> s.thread(ext, n.path("state").asText(""), msgs));
+            }
+            case "snapshot" -> {
+                java.util.List<AdapterSink.SiteRequest> reqs = new java.util.ArrayList<>();
+                for (JsonNode r : n.path("requests")) reqs.add(new AdapterSink.SiteRequest(r.path("ext").asText(), r.path("name").asText("Client"), r.path("hint").asText("")));
+                java.util.List<AdapterSink.SiteChat> chats = new java.util.ArrayList<>();
+                for (JsonNode c : n.path("chats")) chats.add(new AdapterSink.SiteChat(c.path("ext").asText(), c.path("state").asText("")));
+                sinkExec.execute(() -> s.snapshot(reqs, chats));
+            }
             case "typing" -> sinkExec.execute(() -> s.clientTyping(ext, n.path("on").asBoolean()));
             case "end" -> sinkExec.execute(() -> s.clientEnded(ext));
             case "buy" -> sinkExec.execute(() -> s.clientBoughtTime(ext, n.path("ms").asLong(300_000)));

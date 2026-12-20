@@ -15,6 +15,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
@@ -32,9 +33,16 @@ public class MessageService {
     private final GateChain gates;
     private final AdapterRegistry adapters;
     private final Clock clock;
+    private final Expectations expectations;
+    private final PresenceService presence;
+    private final long msgAckMs;
 
     public MessageService(JdbcClient jdbc, SessionRepo sessions, EventStore events, GateChain gates,
-                          AdapterRegistry adapters, Clock clock) {
+                          AdapterRegistry adapters, Clock clock, Expectations expectations, PresenceService presence,
+                          @Value("${advisor.assert.msg-ack-ms:4000}") long msgAckMs) {
+        this.expectations = expectations;
+        this.presence = presence;
+        this.msgAckMs = msgAckMs;
         this.jdbc = jdbc;
         this.sessions = sessions;
         this.events = events;
@@ -46,19 +54,67 @@ public class MessageService {
     // -------------------------------------------------------------- incoming
 
     public void clientMessage(String accountId, String externalId, String text, Instant clientTs) {
+        clientMessage(accountId, externalId, text, clientTs, 0);
+    }
+
+    /** `ordinal` is the message's place in the marketplace's thread; with it, a repeat is recognised and ignored. */
+    public void clientMessage(String accountId, String externalId, String text, Instant clientTs, int ordinal) {
         Sess s = sessions.findOpen(accountId, externalId).orElse(null);
         if (s == null) {
             log.warn("message for unknown session {}/{} dropped", accountId, externalId);
             return;
         }
+        storeIncoming(s, text, clientTs, ordinal, "LIVE");
+    }
+
+    /** The reconciler found a client message the marketplace shows and we never received. */
+    public void recoverIncoming(Sess s, String text, int ordinal) {
+        storeIncoming(s, text, null, ordinal, "RECOVERED");
+    }
+
+    private void storeIncoming(Sess s, String text, Instant clientTs, int ordinal, String source) {
         String id = "m-" + UUID.randomUUID().toString().substring(0, 8);
-        jdbc.sql("INSERT INTO message (id, session_id, direction, body, status, ts) VALUES (?,?,?,?,?,?)")
-                .params(id, s.id(), "in", text, "SENT", Timestamp.from(clock.instant())).update();
-        if (s.advisorId() != null) {
-            events.append("message_in", EventStore.advisor(s.advisorId()), s.id(), Map.of(
-                    "sessionId", s.id(), "messageId", id, "text", text,
-                    "clientTs", (clientTs == null ? clock.instant() : clientTs).toString()));
+        try {
+            jdbc.sql("INSERT INTO message (id, session_id, direction, body, status, ts, ext_seq, source) VALUES (?,?,?,?,?,?,?,?)")
+                    .params(id, s.id(), "in", text, "SENT", Timestamp.from(clock.instant()), ordinal > 0 ? ordinal : null, source).update();
+        } catch (DuplicateKeyException already) {
+            return; // the same message of the marketplace's thread was stored before
         }
+        if (s.advisorId() != null) {
+            // the proof must be waiting before the event goes out: the screen can answer within a millisecond
+            if ("ENDED".equals(s.state())) expectations.deferred("MSG_SEEN", id, s.id(), "the chat was already finished; it is kept in the history");
+            else if ("OFFLINE".equals(presence.effective(s.advisorId()))) expectations.deferred("MSG_SEEN", id, s.id(), "the advisor is offline; they see it when they return");
+            else expectations.expect("MSG_SEEN", id, s.id(), s.advisorId(), msgAckMs, null);
+            Map<String, Object> ev = new LinkedHashMap<>();
+            ev.put("sessionId", s.id());
+            ev.put("messageId", id);
+            ev.put("text", text);
+            ev.put("clientTs", (clientTs == null ? clock.instant() : clientTs).toString());
+            if ("RECOVERED".equals(source)) ev.put("recovered", true);
+            events.append("message_in", EventStore.advisor(s.advisorId()), s.id(), ev);
+        }
+    }
+
+    /** What is in our history for a session, in the marketplace's own terms. */
+    public List<Map<String, Object>> rows(String sessionId) {
+        return jdbc.sql("SELECT id, direction, body, status, ts, ext_seq FROM message WHERE session_id = ? ORDER BY ts, id")
+                .param(sessionId).query((rs, i) -> {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("id", rs.getString("id"));
+                    m.put("dir", rs.getString("direction"));
+                    m.put("text", rs.getString("body"));
+                    m.put("status", rs.getString("status"));
+                    m.put("ts", rs.getTimestamp("ts").toInstant());
+                    m.put("seq", rs.getObject("ext_seq"));
+                    return m;
+                }).list();
+    }
+
+    public void setStatus(Sess s, String messageId, String status, String reason) {
+        jdbc.sql("UPDATE message SET status = ? WHERE id = ?").params(status, messageId).update();
+        String text = jdbc.sql("SELECT body FROM message WHERE id = ?").param(messageId).query(String.class).optional().orElse("");
+        events.append("message_out", EventStore.advisor(s.advisorId()), s.id(), Map.of(
+                "sessionId", s.id(), "messageId", messageId, "text", text, "status", status, "reason", reason == null ? "" : reason));
     }
 
     public void clientTyping(String accountId, String externalId, boolean typing) {
@@ -126,6 +182,7 @@ public class MessageService {
 
     private void markSent(Sess s, String messageId, String text) {
         jdbc.sql("UPDATE message SET status = 'SENT' WHERE id = ?").param(messageId).update();
+        expectations.confirmed("SEND_CONFIRMED", messageId, s.id(), "the channel confirmed it");
         events.append("message_out", EventStore.advisor(s.advisorId()), s.id(),
                 Map.of("sessionId", s.id(), "messageId", messageId, "text", text, "status", "SENT"));
     }

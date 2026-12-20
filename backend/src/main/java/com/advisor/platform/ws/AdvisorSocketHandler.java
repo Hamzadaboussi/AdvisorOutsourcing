@@ -1,6 +1,7 @@
 package com.advisor.platform.ws;
 
 import com.advisor.platform.core.CommandException;
+import com.advisor.platform.core.Expectations;
 import com.advisor.platform.core.MessageService;
 import com.advisor.platform.core.Principal;
 import com.advisor.platform.core.PresenceService;
@@ -28,9 +29,11 @@ public class AdvisorSocketHandler extends TextWebSocketHandler {
     private final SessionService sessions;
     private final MessageService messages;
     private final ObjectMapper om;
+    private final Expectations expectations;
 
     public AdvisorSocketHandler(SocketHub hub, EventStore events, PresenceService presence, SessionService sessions,
-                                MessageService messages, ObjectMapper om) {
+                                MessageService messages, ObjectMapper om, Expectations expectations) {
+        this.expectations = expectations;
         this.hub = hub;
         this.events = events;
         this.presence = presence;
@@ -91,6 +94,13 @@ public class AdvisorSocketHandler extends TextWebSocketHandler {
         switch (cmd) {
             case "ping":
                 return Map.of();
+            case "ack": { // the advisor's screen confirms it displayed something
+                String what = n.path("kind").asText();
+                String ref = n.path("ref").asText(); // not "id": that is the command's own id
+                if (what.equals("offer")) expectations.fulfil("OFFER_SEEN", ref, "shown to " + who.id());
+                else if (what.equals("message")) expectations.fulfil("MSG_SEEN", ref, "shown to " + who.id());
+                return Map.of();
+            }
             case "set_presence":
                 presence.set(who.id(), n.path("state").asText());
                 return Map.of("state", presence.effective(who.id()));

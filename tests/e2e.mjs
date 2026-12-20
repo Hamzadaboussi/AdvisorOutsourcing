@@ -35,7 +35,7 @@ let backend;
 function startBackend() {
   backend = spawn('java', ['-jar', JAR], {
     env: { ...process.env, DB_URL: `jdbc:h2:file:${DB};MODE=PostgreSQL;WRITE_DELAY=0`, MOCK_SITE_URL: VIA_PAGE ? 'ws://localhost:4100/agent' : 'ws://localhost:4000/agent',
-           ADVISOR_PACK_MS: '25000', ADVISOR_OFFER_MS: '30000', ADVISOR_CHANNEL_LOST_MS: '6000', ADVISOR_PRESENCE_GRACE_MS: '3000', SERVER_PORT: '8080', JAVA_TOOL_OPTIONS: '' },
+           ADVISOR_PACK_MS: '25000', ADVISOR_OFFER_MS: '30000', ADVISOR_CHANNEL_LOST_MS: '6000', ADVISOR_PRESENCE_GRACE_MS: '3000', ADVISOR_RECONCILE_MS: '2500', ADVISOR_RECONCILE_SETTLE_MS: '1200', SERVER_PORT: '8080', JAVA_TOOL_OPTIONS: '' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let log = '';
@@ -54,7 +54,7 @@ class Advisor {
   constructor(token) { this.token = token; this.frames = []; this.last = 0; this.acks = new Map(); this.n = 0; }
   async connect(since = -1) {
     this.ws = new WebSocket(`ws://localhost:8080/ws?token=${this.token}&since=${since}`);
-    this.ws.on('message', (m) => { const f = JSON.parse(m); if (f.ack) this.acks.set(f.ack, { f, t: performance.now() }); else { f.rt = performance.now(); if (f.seq) { if (f.seq <= this.last) return; this.last = f.seq; } this.frames.push(f); } });
+    this.ws.on('message', (m) => { const f = JSON.parse(m); if (f.ack) this.acks.set(f.ack, { f, t: performance.now() }); else { f.rt = performance.now(); if (f.seq) { if (f.seq <= this.last) return; this.last = f.seq; } this.frames.push(f); if (f.type === 'request_offered') this.ws.send(JSON.stringify({ id: 'a' + ++this.n, cmd: 'ack', kind: 'offer', ref: f.sessionId })); if (f.type === 'message_in') this.ws.send(JSON.stringify({ id: 'a' + ++this.n, cmd: 'ack', kind: 'message', ref: f.messageId })); } });
     await new Promise((res, rej) => { this.ws.on('open', res); this.ws.on('error', rej); });
     await until('hello', () => this.frames.find((f) => f.type === 'hello') || null);
   }
@@ -116,6 +116,28 @@ async function run() {
   check(`claim acknowledged      p50 ${pct(claimLat, .5).toFixed(0)} ms  p95 ${pct(claimLat, .95).toFixed(0)} ms`, pct(claimLat, .95) < 150);
   check(`client message to advisor p50 ${pct(inLat, .5).toFixed(0)} ms  p95 ${pct(inLat, .95).toFixed(0)} ms`, inLat.length > 0 && pct(inLat, .95) < 500, `${inLat.length} samples`);
   check(`advisor send to site    p50 ${pct(outLat, .5).toFixed(0)} ms  p95 ${pct(outLat, .95).toFixed(0)} ms`, pct(outLat, .95) < 400, `${outLat.length} samples`);
+
+  // 1b. a client message that never reaches us on the wire is found by comparing with the page
+  {
+    const m = a.mark();
+    ext = mk.spawn('sami');
+    sid = (await until('offer', () => a.find('request_offered', () => true, m))).sessionId;
+    await a.cmd({ cmd: 'claim', sessionId: sid });
+    await until('opening lines', () => a.frames.slice(m).filter((f) => f.type === 'message_in').length >= 2, 20000);
+    await sleep(1500); // let the scripted lines finish
+    mk.setChaos({ bufferWhileDown: false }); // anything said while we are cut off is simply lost
+    mk.outage(1200);
+    await sleep(200);
+    const s = mk.sessions.get(ext);
+    await mk.playLines(s, [['are you still there']], 0);
+    const lostBefore = mk.stats.lost;
+    const got = await until('recovered message', () => a.frames.slice(m).find((f) => f.type === 'message_in' && f.text === 'are you still there'), 25000).catch(() => null);
+    check('a client message lost on the wire still reaches the advisor, once', !!got && a.frames.slice(m).filter((f) => f.type === 'message_in' && f.text === 'are you still there').length === 1,
+      got ? `${got.recovered ? 'recovered by comparing with the page' : 'delivered through the driver after reconnect'} (lost on the wire: ${lostBefore > 0 ? 'yes' : 'not by the socket'})` : 'never arrived');
+    mk.setChaos({ bufferWhileDown: true });
+    await a.cmd({ cmd: 'hang_up', sessionId: sid });
+    await a.cmd({ cmd: 'save_note', sessionId: sid, text: 'x', mood: 'ok' });
+  }
 
   // 2. a dropped connection: messages are held and flushed in order
   {
@@ -198,6 +220,39 @@ async function run() {
 }
 
 try { await run(); } catch (e) { check('scenario run', false, e.message); }
+
+// ------------------------------------------------------------- final audit
+async function audit() {
+  const H = { authorization: 'Bearer dev-admin-token' };
+  const get = (u) => fetch('http://localhost:8080' + u, { headers: H }).then((r) => r.json());
+  await fetch('http://localhost:8080/api/reconcile', { method: 'POST', headers: H }).catch(() => {});
+  await sleep(9000); // two comparison rounds must pass before a difference counts
+  const list = await get('/api/sessions?limit=200');
+  const norm = (t) => t.trim().replace(/\s+/g, ' ');
+  let compared = 0; const bad = [];
+  for (const s of list) {
+    const site = [...mk.sessions.values()].find((x) => x.ext === s.externalId);
+    if (!site || s.state === 'OFFERED' || s.state === 'EXPIRED') continue;
+    const d = await get('/api/sessions/' + s.id);
+    const ours = (dir) => d.messages.filter((m) => m.direction === dir && (dir === 'in' || m.status === 'SENT')).map((m) => norm(m.text)).sort();
+    const theirs = (from) => site.transcript.filter((m) => m.from === from).map((m) => norm(m.text)).sort();
+    compared++;
+    if (JSON.stringify(ours('in')) !== JSON.stringify(theirs('client'))) bad.push(`${s.id} client side: ours ${ours('in').length}, page ${theirs('client').length}`);
+    const sentOnSite = theirs('advisor');
+    for (const t of ours('out')) if (!sentOnSite.includes(t)) bad.push(`${s.id}: we say we sent "${t}" but the page has no such message`);
+  }
+  check(`stored history equals the page for every chat (${compared} compared)`, bad.length === 0, bad.join('; ') || 'identical');
+  const a1 = await get('/api/assertions?limit=500');
+  const sum = a1.summary; const failed = a1.items.filter((i) => i.status === 'FAILED');
+  const pend = Object.values(sum).reduce((n, k) => n + (k.PENDING ?? 0), 0);
+  const line = Object.entries(sum).map(([k, v]) => `${k} ${Object.entries(v).map(([s, n]) => s + ' ' + n).join(', ')}`).join(' | ');
+  check('no action left waiting for proof', pend === 0, line);
+  const unexpected = failed.filter((i) => ['OFFER_SEEN', 'MSG_SEEN', 'ACCEPT_APPLIED', 'SEND_CONFIRMED'].includes(i.kind));
+  check('every notification, accept and send was proven', unexpected.length === 0, (await Promise.all(unexpected.map(async (i) => { const d = i.sessionId ? await get('/api/sessions/' + i.sessionId) : null; const m = d?.messages.find((x) => x.messageId === i.key); return `${i.kind} ${i.key} [${d?.session.externalId} ${d?.session.state}/${d?.session.overReason ?? '-'}] "${m?.text ?? ''}" (${m?.direction}) @${i.createdAt.slice(11, 19)}`; }))).join('; ') || `${failed.length} other failed (${failed.map((i) => i.kind).join(',') || 'none'})`);
+  const issues = await get('/api/integrity?limit=200');
+  check('integrity issues found and what happened to them', true, issues.map((i) => `${i.kind}${i.repaired ? ' (repaired)' : ''}`).join(', ') || 'none');
+}
+try { await audit(); } catch (e) { check('final audit', false, e.message); }
 backend?.kill('SIGKILL');
 await driver?.stop();
 siteServer.close();

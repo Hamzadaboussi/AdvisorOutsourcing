@@ -19,4 +19,6 @@ public interface ChannelAdapter {
     void setTyping(String externalSessionId, boolean typing);
     void hangUp(String externalSessionId);
     AdapterHealth health();
+    /** Ask the channel to report what it shows now: one chat's thread, or (null) everything. Answers arrive through the sink. */
+    default void requestSync(String externalSessionId) {}
 }

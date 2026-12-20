@@ -77,3 +77,21 @@ bash scripts/start-all.sh     # app + backend :8080, mock panel + reader page :4
 
 **GitHub Codespaces (no PC needed):** Code > Codespaces > Create on `dev`. `.devcontainer` builds and starts everything.
 Open the Ports tab, open port 8080 for the app and 4000 for the panel on the phone. Stop the codespace when done.
+
+## Run it on your PC
+
+**Docker (simplest):** install Docker Desktop, then in the repo folder:
+
+    docker compose up --build
+
+Open http://localhost:8080 (sign in `tok-amira`, `tok-karim` or `tok-sana`) and http://localhost:4000 (mock Nebula panel: spawn clients, break things). Stop with Ctrl+C. First build takes a few minutes.
+
+**Without Docker** (needs Java 21, Node 22, Chrome): `bash scripts/build-all.sh && bash scripts/start-all.sh`, stop with `bash scripts/stop-all.sh`. Set `CHROME_PATH` if Chrome isn't found, `HEADLESS=false` to watch the driver click.
+
+**Checks:** `cd tests && node e2e.mjs` (add `VIA_PAGE=1` to go through the browser page). Admin REST uses `dev-admin-token`.
+
+## Integrity and assertions
+
+Every action has an expected outcome and a deadline (table `expectation`): OFFER_SEEN, ACCEPT_APPLIED, HANGUP_APPLIED, MSG_SEEN, SEND_CONFIRMED. Statuses: PENDING, CONFIRMED, FAILED, WARN, LOST, LATE, DEFERRED. Failures emit admin events `assertion_failed` / `assertion_warning`.
+A reconciler compares stored history with the marketplace page (`sync` -> `thread` / `snapshot` frames; client messages carry an ordinal `n`) and repairs gaps (recovered messages, `integrity_issue` table). Advisor screens confirm with `{cmd:'ack', kind:'offer'|'message', ref}`.
+Admin REST: `GET /api/assertions`, `GET /api/integrity`, `POST /api/reconcile`. New session end reason `ACCEPT_FAILED`; message statuses `LOST`, source `RECOVERED`.

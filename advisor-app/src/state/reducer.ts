@@ -121,7 +121,7 @@ export function applyEvent(s: State, ev: any): State {
     case 'session_warning':
       return withSess(s, ev.sessionId, (x) => addMsg({ ...x, warned: ev.secondsLeft }, sys(`${ev.secondsLeft} seconds left`, ev.ts)));
     case 'session_over': {
-      const why = ev.reason === 'CLIENT_HANGUP' ? 'The client ended the chat' : ev.reason === 'TIME' ? 'Time is up' : ev.reason === 'CHANNEL_LOST' ? 'The marketplace connection was lost' : 'You ended the chat';
+      const why = ev.reason === 'CLIENT_HANGUP' ? 'The client ended the chat' : ev.reason === 'TIME' ? 'Time is up' : ev.reason === 'CHANNEL_LOST' ? 'The marketplace connection was lost' : ev.reason === 'ACCEPT_FAILED' ? 'The marketplace did not open the chat. Nothing was started.' : 'You ended the chat';
       return withSess(s, ev.sessionId, (x) => addMsg({ ...x, state: 'OVER', overReason: ev.reason, typing: false }, sys(why, ev.ts)));
     }
     case 'pack_extended':

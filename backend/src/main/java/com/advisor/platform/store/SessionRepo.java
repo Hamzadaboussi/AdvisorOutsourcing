@@ -47,6 +47,18 @@ public class SessionRepo {
                 .params(accountId, externalId).query(SessionRepo::map).optional();
     }
 
+    /** The newest session of an external id, finished or not. */
+    public Optional<Sess> findLatest(String accountId, String externalId) {
+        return jdbc.sql("SELECT * FROM session WHERE account_id = ? AND external_id = ? ORDER BY offered_at DESC LIMIT 1")
+                .params(accountId, externalId).query(SessionRepo::map).optional();
+    }
+
+    /** Finished sessions that are still worth one more comparison with the marketplace. */
+    public List<Sess> endedSince(Instant since) {
+        return jdbc.sql("SELECT * FROM session WHERE state = 'ENDED' AND ended_at >= ? ORDER BY ended_at")
+                .param(java.sql.Timestamp.from(since)).query(SessionRepo::map).list();
+    }
+
     public List<Sess> byState(String... states) {
         String in = String.join(",", java.util.Collections.nCopies(states.length, "?"));
         var spec = jdbc.sql("SELECT * FROM session WHERE state IN (" + in + ") ORDER BY offered_at");

@@ -22,6 +22,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 
@@ -40,10 +41,21 @@ public class SessionService {
     private final JdbcClient jdbc;
     private final ScheduledThreadPoolExecutor scheduler;
     private final Map<String, List<ScheduledFuture<?>>> timers = new ConcurrentHashMap<>();
+    private final Expectations expectations;
+    private final long offerSeenMs;
+    private final long acceptMs;
+    private final long hangupMs;
 
     public SessionService(SessionRepo repo, EventStore events, PresenceService presence, AdapterRegistry adapters,
                           MessageService messages, Props props, Clock clock, JdbcClient jdbc,
-                          ScheduledThreadPoolExecutor scheduler) {
+                          ScheduledThreadPoolExecutor scheduler, Expectations expectations,
+                          @Value("${advisor.assert.offer-seen-ms:2500}") long offerSeenMs,
+                          @Value("${advisor.assert.accept-ms:6000}") long acceptMs,
+                          @Value("${advisor.assert.hangup-ms:8000}") long hangupMs) {
+        this.expectations = expectations;
+        this.offerSeenMs = offerSeenMs;
+        this.acceptMs = acceptMs;
+        this.hangupMs = hangupMs;
         this.repo = repo;
         this.events = events;
         this.presence = presence;
@@ -64,7 +76,11 @@ public class SessionService {
         Sess s = new Sess("s-" + UUID.randomUUID().toString().substring(0, 8), accountId, externalId, clientName,
                 hint, "OFFERED", null, now, now.plusMillis(props.offerMs()), null, null, props.packMs(), null, null);
         repo.insertOffered(s);
-        for (String advisorId : presence.onlineAdvisors()) announce(s, advisorId);
+        var online = presence.onlineAdvisors();
+        // at least one advisor's screen must confirm it showed the request (registered first: the answer can come at once)
+        if (online.isEmpty()) expectations.warn("OFFER_SEEN", s.id(), s.id(), "no advisor was online to receive the request");
+        else expectations.expect("OFFER_SEEN", s.id(), s.id(), null, offerSeenMs, null);
+        for (String advisorId : online) announce(s, advisorId);
         later(s.id(), props.offerMs(), () -> expireOffer(s.id()));
         return s;
     }
@@ -85,7 +101,7 @@ public class SessionService {
         }
     }
 
-    private void expireOffer(String sessionId) {
+    public void expireOffer(String sessionId) {
         if (repo.expireOffer(sessionId)) {
             events.append("request_expired", EventStore.ALL, sessionId, Map.of("sessionId", sessionId));
         }
@@ -119,13 +135,38 @@ public class SessionService {
         started.put("backlog", messages.transcript(sessionId));
         events.append("session_started", EventStore.advisor(advisorId), sessionId, started);
         scheduleClock(sessionId, endAt);
+        expectations.fulfil("OFFER_SEEN", sessionId, "claimed by " + advisorId);
+        // the marketplace must show the chat as open; if not, try once more, then give up honestly
+        expectations.expect("ACCEPT_APPLIED", sessionId, sessionId, advisorId, acceptMs, () -> acceptFailed(sessionId));
+        tryAccept(s);
+        later(sessionId, acceptMs / 2, () -> {
+            if (expectations.isPending("ACCEPT_APPLIED", sessionId)) tryAccept(s);
+        });
+        presence.refresh(advisorId);
+        return Map.of("sessionId", sessionId, "endAt", endAt.toString());
+    }
+
+    private void tryAccept(Sess s) {
         try {
             adapters.adapter(s.accountId()).accept(s.externalId());
         } catch (RuntimeException e) {
-            log.warn("could not tell the channel that {} was accepted: {}", sessionId, e.toString());
+            log.warn("could not tell the channel that {} was accepted: {}", s.id(), e.toString());
         }
-        presence.refresh(advisorId);
-        return Map.of("sessionId", sessionId, "endAt", endAt.toString());
+    }
+
+    /** The marketplace never showed the chat as open: the advisor must not sit in a chat that does not exist. */
+    private void acceptFailed(String sessionId) {
+        repo.get(sessionId).filter(x -> "ACTIVE".equals(x.state())).ifPresent(x -> over(sessionId, "ACCEPT_FAILED"));
+    }
+
+    /** The marketplace shows the chat as open. */
+    public void siteStarted(String accountId, String externalId) {
+        repo.findOpen(accountId, externalId).ifPresent(s -> expectations.fulfil("ACCEPT_APPLIED", s.id(), "the marketplace shows the chat as open"));
+    }
+
+    /** The marketplace shows the chat as closed (we asked, or the client did, or time ran out). */
+    public void siteClosed(String accountId, String externalId) {
+        repo.findLatest(accountId, externalId).ifPresent(s -> expectations.fulfil("HANGUP_APPLIED", s.id(), "the marketplace shows the chat as closed"));
     }
 
     // ----------------------------------------------------------------- clock
@@ -179,6 +220,7 @@ public class SessionService {
 
     public void hangUp(String advisorId, String sessionId) {
         Sess s = owned(advisorId, sessionId);
+        expectations.expect("HANGUP_APPLIED", sessionId, sessionId, advisorId, hangupMs, null);
         try {
             adapters.adapter(s.accountId()).hangUp(s.externalId());
         } catch (RuntimeException e) {

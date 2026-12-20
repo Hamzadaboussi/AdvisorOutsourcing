@@ -1,0 +1,28 @@
+# One command:  docker compose up --build
+#   advisor app ........ http://localhost:8080   (tok-amira / tok-karim / tok-sana)
+#   mock Nebula panel .. http://localhost:4000   (spawn clients, break things)
+#   Nebula reader page . http://localhost:4000/nebula
+# The driver runs a headless Chrome in a container: fine for this mock, not for the real marketplaces.
+services:
+  mock-nebula:
+    build: { context: ., dockerfile: mock-nebula/Dockerfile }
+    ports: ["4000:4000"]
+  browser-driver:
+    build: { context: ., dockerfile: browser-driver/Dockerfile }
+    environment:
+      SITE_URL: http://mock-nebula:4000/nebula
+      PORT: "4100"
+      HEADLESS: "true"
+    depends_on: [mock-nebula]
+    ports: ["4100:4100"]
+  backend:
+    build: { context: ., dockerfile: backend/Dockerfile }
+    environment:
+      MOCK_SITE_URL: ws://browser-driver:4100/agent
+      SERVER_PORT: "8080"
+      DB_URL: jdbc:h2:file:/app/data/platform;MODE=PostgreSQL
+    depends_on: [browser-driver]
+    ports: ["8080:8080"]
+    volumes: ["advisor-data:/app/data"]
+volumes:
+  advisor-data:

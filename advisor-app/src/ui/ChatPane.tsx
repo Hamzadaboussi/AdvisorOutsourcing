@@ -51,9 +51,9 @@ export function ChatPane({ st, s, actions, draft, setDraft }: {
       <div className="thread">
         {s.messages.map((m) =>
           m.dir === 'sys' ? <div key={m.id} className="sysline">{m.text}</div> : (
-            <div key={m.id} className={`bubble ${m.dir === 'out' ? 'out' : 'in'} ${m.pending ? 'pending' : ''} ${m.status === 'FAILED' ? 'failed' : ''}`}>
+            <div key={m.id} className={`bubble ${m.dir === 'out' ? 'out' : 'in'} ${m.pending ? 'pending' : ''} ${m.status === 'FAILED' || m.status === 'LOST' ? 'failed' : ''}`}>
               {m.text}
-              {m.dir === 'out' && <span className="state">{m.status === 'FAILED' ? 'not sent' : m.pending || m.status === 'QUEUED' ? 'held' : '✓'}</span>}
+              {m.dir === 'out' && <span className="state">{m.status === 'FAILED' ? 'not sent' : m.status === 'LOST' ? 'not on the marketplace' : m.pending || m.status === 'QUEUED' ? 'held' : '✓'}</span>}
               {m.reason && <div className="why">{m.reason}</div>}
             </div>
           ))}

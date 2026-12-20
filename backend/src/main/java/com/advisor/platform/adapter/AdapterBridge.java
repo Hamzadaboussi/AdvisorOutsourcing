@@ -2,8 +2,10 @@ package com.advisor.platform.adapter;
 
 import com.advisor.platform.core.MessageService;
 import com.advisor.platform.core.Props;
+import com.advisor.platform.core.Reconciler;
 import com.advisor.platform.core.SessionService;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledFuture;
@@ -25,10 +27,12 @@ public class AdapterBridge {
     private final MessageService messages;
     private final Props props;
     private final ScheduledThreadPoolExecutor scheduler;
+    private final Reconciler reconciler;
     private final Map<String, ScheduledFuture<?>> lostTimers = new ConcurrentHashMap<>();
 
     public AdapterBridge(AdapterRegistry registry, SessionService sessions, MessageService messages, Props props,
-                         ScheduledThreadPoolExecutor scheduler) {
+                         ScheduledThreadPoolExecutor scheduler, @org.springframework.context.annotation.Lazy Reconciler reconciler) {
+        this.reconciler = reconciler;
         this.registry = registry;
         this.sessions = sessions;
         this.messages = messages;
@@ -52,6 +56,11 @@ public class AdapterBridge {
             public void clientEnded(String ext) { sessions.clientEnded(accountId, ext); }
             public void clientBoughtTime(String ext, long extraMs) { sessions.extend(accountId, ext, extraMs); }
             public void channelState(AdapterHealth state) { onChannelState(accountId, state); }
+            public void clientMessage(String ext, String text, Instant ts, int ordinal) { messages.clientMessage(accountId, ext, text, ts, ordinal); }
+            public void siteStarted(String ext) { sessions.siteStarted(accountId, ext); }
+            public void siteClosed(String ext) { sessions.siteClosed(accountId, ext); }
+            public void thread(String ext, String state, List<ThreadMsg> msgs) { reconciler.onThread(accountId, ext, state, msgs); }
+            public void snapshot(List<SiteRequest> requests, List<SiteChat> chats) { reconciler.onSnapshot(accountId, requests, chats); }
         };
     }
 
@@ -63,6 +72,7 @@ public class AdapterBridge {
             if (t != null) t.cancel(false);
             int n = messages.flushQueued(accountId);
             if (n > 0) log.info("channel {} recovered, {} held messages sent", accountId, n);
+            reconciler.checkAccount(accountId); // whatever happened while we were blind: compare with the page
         } else {
             lostTimers.computeIfAbsent(accountId, k -> scheduler.schedule(() -> {
                 lostTimers.remove(accountId);

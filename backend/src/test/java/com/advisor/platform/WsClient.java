@@ -18,6 +18,9 @@ public class WsClient implements WebSocket.Listener {
     private final AtomicInteger ids = new AtomicInteger();
     private WebSocket ws;
     private final List<String> claimed = new CopyOnWriteArrayList<>();
+    /** like the real app: confirm every request and message it displays */
+    public volatile boolean autoAck = true;
+    private final Object sendLock = new Object();
 
     public static WsClient connect(int port, String token, long since) throws Exception {
         WsClient c = new WsClient();
@@ -33,11 +36,23 @@ public class WsClient implements WebSocket.Listener {
     public CompletionStage<?> onText(WebSocket w, CharSequence data, boolean last) {
         buf.append(data);
         if (last) {
-            try { frames.add(OM.readTree(buf.toString())); } catch (Exception e) { throw new RuntimeException(e); }
+            try {
+                JsonNode f = OM.readTree(buf.toString());
+                frames.add(f);
+                String type = f.path("type").asText();
+                if (autoAck && type.equals("request_offered")) ack("offer", f.path("sessionId").asText());
+                if (autoAck && type.equals("message_in")) ack("message", f.path("messageId").asText());
+            } catch (Exception e) { throw new RuntimeException(e); }
             buf.setLength(0);
         }
         w.request(1);
         return null;
+    }
+
+    /** The screen confirms it displayed something (fire and forget, like the real app). */
+    private void ack(String kind, String ref) {
+        String json = "{\"id\":\"a" + ids.incrementAndGet() + "\",\"cmd\":\"ack\",\"kind\":\"" + kind + "\",\"ref\":\"" + ref + "\"}";
+        synchronized (sendLock) { try { ws.sendText(json, true).get(); } catch (Exception ignored) { } }
     }
 
     public JsonNode find(String type) {
@@ -63,7 +78,7 @@ public class WsClient implements WebSocket.Listener {
     public JsonNode cmd(String json) throws Exception {
         String id = "c" + ids.incrementAndGet();
         String framed = json.replaceFirst("\\{", "{\"id\":\"" + id + "\",");
-        ws.sendText(framed, true).get();
+        synchronized (sendLock) { ws.sendText(framed, true).get(); }
         Wait.until("ack " + id, 3000, () -> frames.stream().anyMatch(f -> id.equals(f.path("ack").asText())));
         JsonNode ack = frames.stream().filter(f -> id.equals(f.path("ack").asText())).findFirst().orElseThrow();
         if (ack.path("ok").asBoolean() && json.contains("\"claim\"")) {

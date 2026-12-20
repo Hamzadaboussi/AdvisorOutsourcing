@@ -68,6 +68,7 @@ export class Marketplace extends EventEmitter {
   onAgentFrame(f) {
     this.stats.fromAgent++;
     if (f.t === 'ping') return this.chaos.muted ? null : this.rawAgent({ t: 'pong' });
+    if (f.t === 'sync') return this.answerSync(f.ext);
     const s = this.sessions.get(f.ext);
     if (!s) return;
     if (f.t === 'accept' && s.state === 'requested') return this.begin(s);
@@ -82,12 +83,27 @@ export class Marketplace extends EventEmitter {
     if (f.t === 'hangup') return this.end(s, 'advisor', 'advisor ended the chat');
   }
 
+  /** What the marketplace shows right now, for a platform that wants to check its own books. */
+  answerSync(ext) {
+    if (this.chaos.muted) return;
+    if (ext) {
+      const s = this.sessions.get(ext);
+      if (!s) return;
+      return this.rawAgent({ t: 'thread', ext, state: s.state === 'active' ? 'active' : s.state === 'requested' ? 'requested' : 'ended',
+        msgs: s.transcript.filter((m) => m.from !== 'system').map((m) => ({ from: m.from, text: m.text })) });
+    }
+    const all = [...this.sessions.values()];
+    this.rawAgent({ t: 'snapshot',
+      requests: all.filter((s) => s.state === 'requested').map((s) => ({ ext: s.ext, name: s.name, hint: s.persona.opening[0].join(' ') })),
+      chats: all.filter((s) => s.state === 'active' || s.state === 'ended').slice(-20).map((s) => ({ ext: s.ext, state: s.state === 'active' ? 'active' : 'ended' })) });
+  }
+
   begin(s) {
     s.state = 'active';
     s.startedAt = this.now();
     s.endAt = s.startedAt + this.t(this.packMs);
     this.system(s, 'Chat started');
-    this.rawSites({ t: 'started', ext: s.ext, endAt: s.endAt });
+    this.toAgent({ t: 'started', ext: s.ext, endAt: s.endAt });
     this.schedulePackEnd(s);
     // the client already asked the first question with the request: the rest follows
     this.playLines(s, s.persona.opening.slice(1).flat().map((x) => [x]), 400);
@@ -155,7 +171,8 @@ export class Marketplace extends EventEmitter {
         s.clientTyping = false;
         this.toAgent({ t: 'typing', ext: s.ext, on: false });
         s.transcript.push({ from: 'client', text, ts: this.now() });
-        this.toAgent({ t: 'msg', ext: s.ext, text, ts: new Date().toISOString() });
+        const n = s.transcript.filter((m) => m.from === 'client').length; // place in the site's own thread
+        this.toAgent({ t: 'msg', ext: s.ext, text, n, ts: new Date().toISOString() });
         this.changed();
         await sleep(this.t(rnd(250, 700)));
       }
@@ -174,7 +191,7 @@ export class Marketplace extends EventEmitter {
     s.timers.forEach(clearTimeout);
     this.system(s, why);
     if (by !== 'advisor') this.toAgent({ t: 'end', ext: s.ext });
-    this.rawSites({ t: 'closed', ext: s.ext, by, why });
+    this.toAgent({ t: 'closed', ext: s.ext, by, why });
     this.changed();
   }
 

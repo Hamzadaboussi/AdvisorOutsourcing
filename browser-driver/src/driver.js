@@ -35,6 +35,7 @@ export class Driver {
     this.offered = new Set();
     this.seenActive = new Set();
     this.endedSent = new Set();
+    this.startedSent = new Set();
     this.hungUp = new Set();   // chats the platform ended itself
     this.msgSeen = new Map();  // ext -> how many client messages were already forwarded
     this.sendTry = new Map();  // cid -> { ext, text, before }
@@ -84,12 +85,26 @@ export class Driver {
     try {
       switch (f.t) {
         case 'ping': if (this.healthy()) this.emitTo(ws, { t: 'pong' }); break;
+        case 'sync': this.answerSync(f.ext, ws); break;
+        case 'sync': this.answerSync(f.ext, ws); break;
         case 'accept': if (await this.act('accept', f.ext)) this.seenActive.add(f.ext); break;
         case 'send': await this.sendMessage(f, ws); break;
         case 'typing': await this.typing(f.ext, f.on); break;
         case 'hangup': this.hungUp.add(f.ext); void this.hangUp(f.ext); break;
       }
     } catch (e) { console.error('frame failed', f.t, e.message); }
+  }
+
+  /** What the page shows right now, so the platform can compare it with its own history. */
+  answerSync(ext, ws) {
+    if (!this.healthy()) return;
+    if (ext) {
+      const c = this.prev.chats.find((x) => x.ext === ext);
+      if (!c) return;
+      this.emitTo(ws, { t: 'thread', ext, state: c.state, msgs: c.msgs.filter((m) => m.from !== 'system').map((m) => ({ from: m.from, text: m.text })) });
+    } else {
+      this.emitTo(ws, { t: 'snapshot', requests: this.prev.requests, chats: this.prev.chats.map((c) => ({ ext: c.ext, state: c.state })) });
+    }
   }
 
   /** One action = one synchronous step inside the page, so a new chat stealing the focus cannot misdirect it. */
@@ -169,12 +184,15 @@ export class Driver {
     const was = this.prev;
     for (const r of s.requests) if (!this.offered.has(r.ext)) { this.offered.add(r.ext); this.emit({ t: 'offer', ext: r.ext, name: r.name, hint: r.hint }); }
     for (const c of s.chats) {
-      if (c.state === 'active') this.seenActive.add(c.ext);
+      if (c.state === 'active') {
+        this.seenActive.add(c.ext);
+        if (!this.startedSent.has(c.ext)) { this.startedSent.add(c.ext); this.emit({ t: 'started', ext: c.ext }); }
+      }
       const old = was?.chats.find((x) => x.ext === c.ext);
       const clientMsgs = c.msgs.filter((m) => m.from === 'client');
       const seen = this.msgSeen.get(c.ext) ?? (this.seenActive.has(c.ext) || c.state === 'active' ? 0 : clientMsgs.length);
       if (clientMsgs.length > seen) {
-        for (const m of clientMsgs.slice(seen)) this.emit({ t: 'msg', ext: c.ext, text: m.text, ts: new Date().toISOString() });
+        clientMsgs.slice(seen).forEach((m, i) => this.emit({ t: 'msg', ext: c.ext, text: m.text, n: seen + i + 1, ts: new Date().toISOString() }));
       }
       this.msgSeen.set(c.ext, Math.max(seen, clientMsgs.length));
       if ((old?.typing ?? false) !== c.typing) this.emit({ t: 'typing', ext: c.ext, on: c.typing });
@@ -184,6 +202,7 @@ export class Driver {
       for (const m of sys.slice(oldSys)) this.emit({ t: 'buy', ext: c.ext, ms: Number(/added (\d+)/.exec(m.text)[1]) * 60000 });
       if (c.state === 'ended' && this.seenActive.has(c.ext) && !this.endedSent.has(c.ext)) {
         this.endedSent.add(c.ext);
+        this.emit({ t: 'closed', ext: c.ext, by: c.endedBy });
         if (!this.hungUp.has(c.ext) && c.endedBy !== 'advisor') this.emit({ t: 'end', ext: c.ext });
       }
     }

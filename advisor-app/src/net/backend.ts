@@ -85,6 +85,9 @@ export class Backend {
         return;
       }
       this.store.dispatch({ type: 'event', ev: f });
+      // tell the platform the screen really has it: this is what makes "the advisor was notified" provable
+      if (f.type === 'request_offered') void this.cmd({ cmd: 'ack', kind: 'offer', ref: f.sessionId }, 5000).catch(() => {});
+      if (f.type === 'message_in') void this.cmd({ cmd: 'ack', kind: 'message', ref: f.messageId }, 5000).catch(() => {});
     };
     ws.onclose = () => {
       if (this.heartbeat) clearInterval(this.heartbeat);
