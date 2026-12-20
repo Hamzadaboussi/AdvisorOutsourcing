@@ -11,7 +11,8 @@ import { RequestAlert } from './ui/RequestAlert';
 import { SidePanel } from './ui/SidePanel';
 import { Toasts } from './ui/Toasts';
 
-const BASE = (import.meta.env.VITE_BACKEND as string | undefined) ?? 'http://localhost:8080';
+// served by the backend in a hosted setup (same origin, so no CORS and no mixed content); the dev server points at localhost
+const BASE = (import.meta.env.VITE_BACKEND as string | undefined) ?? (import.meta.env.DEV ? 'http://localhost:8080' : location.origin);
 const ai = new ScriptedProvider();
 
 export function App() {

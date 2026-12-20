@@ -18,7 +18,7 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   if (url.pathname === '/health') { res.end('ok'); return; }
   if (url.pathname === '/api/state') { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(mk.snapshot())); return; }
-  const file = url.pathname === '/' ? '/index.html' : url.pathname;
+  const file = url.pathname === '/' ? '/index.html' : url.pathname === '/nebula' ? '/nebula.html' : url.pathname;
   try {
     const body = await readFile(join(here, '..', 'public', file.replace(/\.\./g, '')));
     res.setHeader('content-type', types[extname(file)] ?? 'application/octet-stream');
@@ -27,8 +27,10 @@ const server = http.createServer(async (req, res) => {
 });
 
 const agent = new WebSocketServer({ noServer: true });
+const site = new WebSocketServer({ noServer: true });
 const ui = new WebSocketServer({ noServer: true });
 agent.on('connection', (ws) => mk.attach(ws));
+site.on('connection', (ws) => mk.attachSite(ws));
 ui.on('connection', (ws) => {
   const push = () => ws.readyState === 1 && ws.send(JSON.stringify({ type: 'state', state: mk.snapshot() }));
   mk.on('changed', push);
@@ -50,7 +52,7 @@ ui.on('connection', (ws) => {
 
 server.on('upgrade', (req, socket, head) => {
   const path = new URL(req.url, 'http://x').pathname;
-  const target = path === '/agent' ? agent : path === '/ui' ? ui : null;
+  const target = path === '/agent' ? agent : path === '/site' ? site : path === '/ui' ? ui : null;
   if (!target) { socket.destroy(); return; }
   target.handleUpgrade(req, socket, head, (ws) => target.emit('connection', ws, req));
 });

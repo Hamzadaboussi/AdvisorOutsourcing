@@ -1,0 +1,12 @@
+{
+  "name": "advisor-outsourcing",
+  "image": "mcr.microsoft.com/devcontainers/java:1-21-bookworm",
+  "features": { "ghcr.io/devcontainers/features/node:1": { "version": "22" } },
+  "forwardPorts": [8080, 4000],
+  "portsAttributes": {
+    "8080": { "label": "Advisor app + backend", "onAutoForward": "notify" },
+    "4000": { "label": "Mock Nebula (panel + reader page)", "onAutoForward": "notify" }
+  },
+  "postCreateCommand": "npx --yes playwright-core install --with-deps chromium && bash scripts/build-all.sh",
+  "postStartCommand": "bash scripts/start-all.sh"
+}

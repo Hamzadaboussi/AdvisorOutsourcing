@@ -4,3 +4,7 @@ dist/
 .DS_Store
 *.log
 .env
+
+.run/
+backend/src/main/resources/static/
+tests/REPORT-via-page.md

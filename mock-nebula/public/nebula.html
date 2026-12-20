@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nebula Readings · Reader console</title>
+<style>
+:root{--ink:#1d1b2e;--mut:#6d6a85;--line:#e3e0f0;--bg:#f6f4fc;--brand:#5b3fd1}
+*{box-sizing:border-box}body{margin:0;font:15px/1.4 Georgia,serif;color:var(--ink);background:var(--bg)}
+header{display:flex;align-items:center;gap:14px;padding:12px 20px;background:#fff;border-bottom:1px solid var(--line)}
+header h1{font-size:18px;margin:0;color:var(--brand)}#conn{margin-left:auto;font:12px system-ui;padding:3px 10px;border-radius:99px;background:#e4f6ea;color:#1b7a3c}
+#conn[data-state=connecting],#conn[data-state=stalled]{background:#fff0d6;color:#9a5b00}#conn[data-state=down]{background:#fde4e4;color:#a02323}
+main{display:grid;grid-template-columns:280px 1fr;height:calc(100vh - 52px)}
+aside{background:#fff;border-right:1px solid var(--line);overflow:auto;padding:12px}
+aside h2{font:600 12px system-ui;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);margin:8px 0}
+.request{border:1px solid var(--brand);border-radius:10px;padding:10px;margin-bottom:8px;background:#f1edff}
+.request .name{font-weight:700}.request .hint{color:var(--mut);font-size:13px;margin:4px 0 8px}
+button{font:600 13px system-ui;border:0;border-radius:8px;padding:7px 14px;background:var(--brand);color:#fff;cursor:pointer}
+button:disabled{opacity:.4;cursor:default}button.ghost{background:#ece9f8;color:var(--ink)}button.red{background:#c0392b}
+.tab{display:block;width:100%;text-align:left;background:none;color:var(--ink);border:1px solid var(--line);margin-bottom:6px;font-weight:500}
+.tab.sel{border-color:var(--brand);background:#f1edff}.tab small{color:var(--mut);display:block}
+section.pane{display:flex;flex-direction:column;min-height:0}.empty{margin:auto;color:var(--mut)}
+.chat{display:none;flex-direction:column;flex:1;min-height:0}.chat.sel{display:flex}
+.bar{display:flex;gap:12px;align-items:center;padding:10px 16px;background:#fff;border-bottom:1px solid var(--line)}
+.bar .grow{flex:1}.time-left{font:700 15px system-ui;font-variant-numeric:tabular-nums}
+.thread{flex:1;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:6px}
+.msg{max-width:68%;padding:8px 12px;border-radius:12px;background:#fff;border:1px solid var(--line);align-self:flex-start}
+.msg[data-from=advisor]{align-self:flex-end;background:#e9e4ff}.msg[data-from=system]{align-self:center;background:none;border:0;color:var(--mut);font:12px system-ui}
+.msg[data-state=sending]{opacity:.55}.msg[data-state=failed]{border-color:#c0392b}.msg .st{font:10px system-ui;color:var(--mut);margin-left:8px}
+.typing{height:18px;padding:0 16px;color:var(--mut);font:12px system-ui}.typing[data-on="0"]{visibility:hidden}
+.compose{display:flex;gap:8px;padding:12px;background:#fff;border-top:1px solid var(--line)}
+.compose textarea{flex:1;font:inherit;border:1px solid var(--line);border-radius:8px;padding:8px;resize:none}
+.confirm{display:none;gap:8px}.confirm.on{display:flex}
+</style></head><body>
+<header><h1>Nebula Readings</h1><span class="muted">Reader console</span><span id="conn" data-state="connecting">Connecting…</span></header>
+<main>
+  <aside><h2>Incoming requests</h2><div id="requests"></div><h2>Chats</h2><div id="tabs"></div></aside>
+  <section class="pane">
+    <div id="chats"><div class="empty" style="padding:40px">No chat open.</div></div>
+    <div class="typing" id="ctyping" data-on="0"></div>
+    <div class="compose">
+      <textarea id="composer" rows="2" placeholder="Type your message…" disabled></textarea>
+      <button class="send" disabled>Send</button>
+      <button class="end-chat ghost" disabled>End chat</button>
+      <span class="confirm" id="confirm"><button class="confirm-end red">Yes, end it</button><button class="cancel-end ghost">Keep</button></span>
+    </div>
+  </section>
+</main>
+<script>
+const $ = (s) => document.querySelector(s);
+const st = { conn: 'connecting', chats: new Map(), reqs: new Map(), sel: null, offset: 0, lastPong: Date.now(), ws: null, drafts: {} };
+let cidN = 0, typingSent = false;
+const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+const nowSrv = () => Date.now() + st.offset;
+
+function chat(ext) { return st.chats.get(ext); }
+function upsert(x) {
+  const c = st.chats.get(x.ext) ?? { ext: x.ext, msgs: [], typing: false, state: 'active', endAt: 0, endedBy: '' };
+  Object.assign(c, { name: x.name ?? c.name, state: x.state ?? c.state, endAt: x.endAt ?? c.endAt, endedBy: x.endedBy ?? c.endedBy });
+  st.chats.set(x.ext, c); return c;
+}
+
+function handle(f) {
+  switch (f.t) {
+    case 'pong': st.lastPong = Date.now(); break;
+    case 'sync': {
+      st.offset = f.now - Date.now(); st.reqs.clear(); st.chats.clear();
+      for (const s of f.sessions) {
+        if (s.state === 'requested') { st.reqs.set(s.ext, { ext: s.ext, name: s.name, hint: s.hint }); continue; }
+        if (s.state === 'expired') continue;
+        const c = upsert({ ext: s.ext, name: s.name, state: s.state === 'active' ? 'active' : 'ended', endAt: s.endAt, endedBy: s.endedBy ?? '' });
+        c.typing = !!s.clientTyping;
+        c.msgs = s.transcript.map((m) => ({ from: m.from, text: m.text, state: 'sent' }));
+      }
+      if (!st.sel || !st.chats.has(st.sel)) st.sel = [...st.chats.keys()].pop() ?? null;
+      break;
+    }
+    case 'offer': st.reqs.set(f.ext, { ext: f.ext, name: f.name, hint: f.hint }); break;
+    case 'started': { const r = st.reqs.get(f.ext); st.reqs.delete(f.ext); const c = upsert({ ext: f.ext, name: r?.name ?? f.ext, state: 'active', endAt: f.endAt }); c.msgs.push({ from: 'system', text: 'Chat started', state: 'sent' }); st.sel = f.ext; break; }
+    case 'msg': { const c = chat(f.ext); if (c) c.msgs.push({ from: 'client', text: f.text, state: 'sent' }); break; }
+    case 'typing': { const c = chat(f.ext); if (c) c.typing = f.on; break; }
+    case 'buy': { const c = chat(f.ext); if (c) { c.endAt = f.endAt; c.msgs.push({ from: 'system', text: `Client added ${Math.round(f.ms / 60000)} more minutes`, state: 'sent' }); } break; }
+    case 'closed': { st.reqs.delete(f.ext); const c = chat(f.ext); if (c) { c.state = 'ended'; c.endedBy = f.by; c.typing = false; c.msgs.push({ from: 'system', text: f.why ?? 'Chat ended', state: 'sent' }); } break; }
+    case 'sent': for (const c of st.chats.values()) for (const m of c.msgs) if (m.cid === f.cid) m.state = 'sent'; break;
+    case 'rejected': for (const c of st.chats.values()) for (const m of c.msgs) if (m.cid === f.cid) m.state = 'failed'; break;
+  }
+  render();
+}
+
+function render() {
+  $('#conn').dataset.state = st.conn;
+  $('#conn').textContent = { live: 'Online', connecting: 'Connecting…', down: 'Connection lost, retrying…', stalled: 'Connection unstable…' }[st.conn];
+  $('#requests').innerHTML = [...st.reqs.values()].map((r) => `<div class="request" data-ext="${r.ext}"><div class="name">${esc(r.name)}</div><div class="hint">${esc(r.hint)}</div><button class="accept">Accept chat</button></div>`).join('') || '<div class="empty" style="font-size:13px">None right now</div>';
+  $('#tabs').innerHTML = [...st.chats.values()].reverse().map((c) => `<button class="tab ${c.ext === st.sel ? 'sel' : ''}" data-ext="${c.ext}">${esc(c.name)}<small>${c.state === 'active' ? 'In chat' : 'Closed'}</small></button>`).join('');
+  const box = $('#chats');
+  if (!st.chats.size) box.innerHTML = '<div class="empty" style="padding:40px">No chat open.</div>';
+  else box.innerHTML = [...st.chats.values()].map((c) => `<div class="chat ${c.ext === st.sel ? 'sel' : ''}" data-ext="${c.ext}" data-state="${c.state}" data-ended-by="${c.endedBy ?? ''}" data-end-at="${c.endAt ?? 0}">
+    <div class="bar"><b class="grow">${esc(c.name)}</b><span class="time-left">${c.state === 'active' ? '' : 'Closed'}</span></div>
+    <div class="thread">${c.msgs.map((m) => `<div class="msg" data-from="${m.from}" data-state="${m.state}"><span class="text">${esc(m.text)}</span>${m.from === 'advisor' && m.state !== 'sent' ? `<span class="st">${m.state}</span>` : ''}</div>`).join('')}</div>
+    <div class="typing" data-on="${c.typing ? 1 : 0}">${c.typing ? esc(c.name) + ' is typing…' : ''}</div></div>`).join('');
+  const sel = chat(st.sel), open = sel?.state === 'active';
+  $('#composer').disabled = !open || st.conn !== 'live';
+  document.querySelector('.send').disabled = !open || st.conn !== 'live';
+  document.querySelector('.end-chat').disabled = !open || st.conn !== 'live';
+  $('#ctyping').textContent = '';
+  tick();
+}
+function tick() {
+  const c = chat(st.sel); const el = document.querySelector('.chat.sel .time-left');
+  if (c && el && c.state === 'active') { const s = Math.max(0, Math.ceil((c.endAt - nowSrv()) / 1000)); el.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
+}
+setInterval(tick, 500);
+
+function send(f) { if (st.ws?.readyState === 1) st.ws.send(JSON.stringify(f)); }
+function connect() {
+  st.conn = 'connecting'; render();
+  const ws = new WebSocket(location.origin.replace(/^http/, 'ws') + '/site'); st.ws = ws;
+  ws.onopen = () => { st.conn = 'live'; st.lastPong = Date.now(); render(); };
+  ws.onmessage = (e) => handle(JSON.parse(e.data));
+  ws.onclose = () => { st.conn = 'down'; render(); setTimeout(connect, 1200); };
+  ws.onerror = () => ws.close();
+}
+setInterval(() => { // the page notices a dead connection itself
+  if (st.ws?.readyState === 1) { send({ t: 'ping' }); if (Date.now() - st.lastPong > 8000 && st.conn === 'live') { st.conn = 'stalled'; render(); } else if (Date.now() - st.lastPong <= 8000 && st.conn === 'stalled') { st.conn = 'live'; render(); } }
+}, 3000);
+
+document.addEventListener('click', (e) => {
+  const t = e.target;
+  if (t.matches('.accept')) { send({ t: 'accept', ext: t.closest('.request').dataset.ext }); return; }
+  if (t.closest('.tab')) { st.sel = t.closest('.tab').dataset.ext; $('#composer').value = st.drafts[st.sel] ?? ''; render(); return; }
+  if (t.matches('.send')) return submit();
+  if (t.matches('.end-chat')) { $('#confirm').classList.add('on'); return; }
+  if (t.matches('.cancel-end')) { $('#confirm').classList.remove('on'); return; }
+  if (t.matches('.confirm-end')) { $('#confirm').classList.remove('on'); if (st.sel) send({ t: 'hangup', ext: st.sel }); }
+});
+function submit() {
+  const c = chat(st.sel), ta = $('#composer'), text = ta.value.trim();
+  if (!c || c.state !== 'active' || !text || st.conn !== 'live') return;
+  const cid = `p-${Date.now().toString(36)}-${++cidN}`;
+  c.msgs.push({ from: 'advisor', text, state: 'sending', cid });
+  send({ t: 'send', ext: c.ext, text, cid });
+  ta.value = ''; st.drafts[c.ext] = ''; setTyping(false); render();
+  setTimeout(() => { for (const m of c.msgs) if (m.cid === cid && m.state === 'sending') { m.state = 'failed'; render(); } }, 4000);
+}
+function setTyping(on) { if (typingSent === on || !st.sel) return; typingSent = on; send({ t: 'typing', ext: st.sel, on }); }
+$('#composer').addEventListener('input', (e) => { st.drafts[st.sel] = e.target.value; setTyping(e.target.value.length > 0); });
+$('#composer').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } });
+connect();
+</script></body></html>

@@ -87,6 +87,7 @@ export class Marketplace extends EventEmitter {
     s.startedAt = this.now();
     s.endAt = s.startedAt + this.t(this.packMs);
     this.system(s, 'Chat started');
+    this.rawSites({ t: 'started', ext: s.ext, endAt: s.endAt });
     this.schedulePackEnd(s);
     // the client already asked the first question with the request: the rest follows
     this.playLines(s, s.persona.opening.slice(1).flat().map((x) => [x]), 400);
@@ -125,7 +126,7 @@ export class Marketplace extends EventEmitter {
       s.bought = true;
       s.endAt += this.t(120_000);
       this.schedulePackEnd(s);
-      this.toAgent({ t: 'buy', ext: s.ext, ms: 120_000 });
+      this.toAgent({ t: 'buy', ext: s.ext, ms: 120_000, endAt: s.endAt });
       this.system(s, 'Client bought 2 more minutes');
       this.changed();
     }
@@ -173,6 +174,7 @@ export class Marketplace extends EventEmitter {
     s.timers.forEach(clearTimeout);
     this.system(s, why);
     if (by !== 'advisor') this.toAgent({ t: 'end', ext: s.ext });
+    this.rawSites({ t: 'closed', ext: s.ext, by, why });
     this.changed();
   }
 
@@ -194,6 +196,30 @@ export class Marketplace extends EventEmitter {
     const held = this.outbox.splice(0);
     held.forEach((fr, i) => setTimeout(() => this.rawAgent(fr, ws), 30 * i));
     this.changed();
+  }
+
+  /** The marketplace's own page connects here. It gets the full picture on every (re)connect, like a page reload. */
+  attachSite(ws) {
+    if (this.now() < this.chaos.outageUntil) { ws.close(1013, 'site unavailable'); return; }
+    ws.isSite = true;
+    this.agents.add(ws);
+    ws.on('close', () => { this.agents.delete(ws); this.changed(); });
+    ws.on('message', (raw) => {
+      let f; try { f = JSON.parse(raw); } catch { return; }
+      const run = () => this.onAgentFrame(f);
+      this.chaos.latencyMs > 0 && f.t !== 'ping' ? setTimeout(run, this.chaos.latencyMs) : run();
+    });
+    this.outbox.length = 0; // the sync below already contains everything that happened meanwhile
+    this.rawAgent({ t: 'sync', now: this.now(), sessions: [...this.sessions.values()].slice(-20).map((x) => ({
+      ext: x.ext, name: x.name, hint: x.persona.opening[0].join(' '), state: x.state, endedBy: x.endedBy,
+      endAt: x.endAt, clientTyping: x.clientTyping, transcript: x.transcript.slice(-120),
+    })) }, ws);
+    this.changed();
+  }
+
+  rawSites(frame) {
+    const data = JSON.stringify(frame);
+    for (const ws of this.agents) if (ws.isSite && ws.readyState === 1) ws.send(data);
   }
 
   rawAgent(frame, only) {
@@ -225,7 +251,7 @@ export class Marketplace extends EventEmitter {
     const s = this.sessions.get(ext);
     if (!s || s.state !== 'active') return;
     s.endAt += this.t(ms); this.schedulePackEnd(s);
-    this.toAgent({ t: 'buy', ext, ms }); this.system(s, `Client bought ${Math.round(ms / 60000)} more minutes`); this.changed();
+    this.toAgent({ t: 'buy', ext, ms, endAt: s.endAt }); this.system(s, `Client bought ${Math.round(ms / 60000)} more minutes`); this.changed();
   }
 
   // ------------------------------------------------------------ snapshot

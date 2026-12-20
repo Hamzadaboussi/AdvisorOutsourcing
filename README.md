@@ -47,3 +47,33 @@ cd tests && npm install && npm run e2e   # real backend + mock site, writes test
 - **At-least-once to the channel, exactly-once in effect.** Every outgoing message carries its id; the channel confirms it or the message stays queued.
 - **A channel is only LIVE after the site answers**, not when a socket opens.
 - **Adapters report, the core decides.** Swap the mock for a real adapter without touching anything else.
+
+
+## Testing through a real page (not just a socket)
+
+```
+advisor app  ->  backend  ->  browser driver  ->  Nebula reader page  ->  mock Nebula
+ (phone/PC)     (Spring)      (Playwright)        (/nebula, plain HTML)    (simulated clients)
+```
+
+The mock Nebula is now a normal web page (`mock-nebula/public/nebula.html`): requests with an Accept button, chat
+tabs, a send box, an End button. `browser-driver/` opens that page in a browser, reads what it shows and clicks
+and types in it, and speaks the platform's adapter protocol to the backend. Nothing in the backend changed.
+The page is the only source of truth: a send counts as delivered when it shows up in the page's thread.
+
+- `cd browser-driver && npm test`  5 tests against the page
+- `cd tests && VIA_PAGE=1 npm run e2e`  the full 14-check run through the page (report in `tests/REPORT-via-page.md`)
+- Headless is for hosted tests only. A real marketplace adapter must run as a normal, visible desktop browser session.
+
+### Run it all (one command) and open it from a phone
+
+```
+bash scripts/build-all.sh     # once
+bash scripts/start-all.sh     # app + backend :8080, mock panel + reader page :4000
+```
+
+- Advisor app: `http://<host>:8080` (sign in as `tok-amira`, `tok-karim` or `tok-sana`)
+- Mock Nebula panel: `http://<host>:4000` (spawn clients, outage, mute, latency)
+
+**GitHub Codespaces (no PC needed):** Code > Codespaces > Create on `dev`. `.devcontainer` builds and starts everything.
+Open the Ports tab, open port 8080 for the app and 4000 for the panel on the phone. Stop the codespace when done.

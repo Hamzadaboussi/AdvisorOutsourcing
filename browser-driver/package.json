@@ -1,0 +1,7 @@
+{
+  "name": "browser-driver",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node src/driver.js", "test": "node --test" },
+  "dependencies": { "playwright-core": "^1.48.0", "ws": "^8.18.0" }
+}
