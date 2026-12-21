@@ -131,3 +131,7 @@ The advisor app has the coach bar, the Coach tab and the AI studio. They send th
 - Settings (all optional): `advisor.ai.model` (default `sonnet`), `advisor.ai.timeout-seconds` (75), `advisor.ai.per-minute` (20 calls per advisor), `advisor.ai.concurrency` (4).
 - The prompts (style, coach, studio) are the ones from the prototype and are editable by an admin through `/api/ai-instructions`.
 - The client file (people in their life, what they told you, private note) is kept in the advisor's own browser; the platform stores no birth data yet.
+
+## Dashboard and history
+
+`GET /me/stats` (minutes and average first reply for the last 7 days, sessions today, returning-client rate) and `GET /me/history` (finished sessions per client, with the note and the transcript) feed the dashboard and the History list. Targets (1,800 min a week, 60 s reply, 257 min a day, 35% returning) are constants in `advisor-app/src/ui/Dashboard.tsx`.

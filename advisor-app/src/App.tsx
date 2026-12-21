@@ -3,7 +3,11 @@ import { Actions } from './actions';
 import { ScriptedProvider } from './ai/scripted';
 import { Backend } from './net/backend';
 import { Store, useAppState } from './state/store';
+import type { HistClient, Stats } from './net/backend';
 import { ChatList } from './ui/ChatList';
+import { Dashboard } from './ui/Dashboard';
+import { History } from './ui/History';
+import { ranked } from './state/reducer';
 import { ChatPane } from './ui/ChatPane';
 import { Login } from './ui/Login';
 import { PresenceBar } from './ui/PresenceBar';
@@ -36,12 +40,33 @@ function Workspace({ token, onFail }: { token: string; onFail: (m: string) => vo
     return () => backend.stop();
   }, [backend, onFail]);
 
-  const sel = st.selected ? st.sessions[st.selected] : undefined;
-  const setDraft = (v: string) => sel && setDrafts((d) => ({ ...d, [sel.id]: v }));
+  type View = { type: 'dash' } | { type: 'session'; id: string } | { type: 'history'; cid: string };
+  const [view, setView] = useState<View>({ type: 'dash' });
+  const [duel, setDuel] = useState(false);
+  const [stats, setStats] = useState<Stats | null>(null);
+  const [history, setHistory] = useState<HistClient[]>([]);
   const [q, setQ] = useState('');
   const [panel, setPanel] = useState<'queue' | 'chat'>('queue');
-  const pick = (id: string) => { store.dispatch({ type: 'select', id }); setPanel('chat'); };
-  const live = Object.values(st.sessions).filter((x) => x.state === 'ACTIVE').length;
+  const liveList = ranked(st).filter((x) => x.state === 'ACTIVE');
+  const ended = Object.values(st.sessions).filter((x) => x.state === 'ENDED').length;
+
+  const reload = () => { backend.stats().then(setStats).catch(() => {}); backend.history().then(setHistory).catch(() => {}); };
+  useEffect(() => { if (st.me) reload(); }, [st.me, ended]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (view.type !== 'dash') return; const t = setInterval(reload, 30_000); return () => clearInterval(t); }, [view.type]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // a session you just accepted opens by itself; a view whose session is gone falls back to the dashboard
+  const lastSel = useRef<string | null>(null);
+  useEffect(() => {
+    if (st.selected && st.selected !== lastSel.current && st.sessions[st.selected]) { setView({ type: 'session', id: st.selected }); setPanel('chat'); }
+    lastSel.current = st.selected;
+  }, [st.selected, st.sessions]);
+  useEffect(() => { if (liveList.length < 2) setDuel(false); }, [liveList.length]);
+
+  const selId = view.type === 'session' ? view.id : null;
+  const sel = selId ? st.sessions[selId] : undefined;
+  const ids = !sel ? [] : duel && liveList.length >= 2 ? liveList.slice(0, 2).map((x) => x.id) : [sel.id];
+  const pick = (id: string) => { store.dispatch({ type: 'select', id }); setView({ type: 'session', id }); setPanel('chat'); };
+  const live = liveList.length;
   const conn = st.channel;
   const waiting = st.offers.length;
   useEffect(() => { document.title = `${st.presence} · Advisor desk`; }, [st.presence]);
@@ -57,12 +82,19 @@ function Workspace({ token, onFail }: { token: string; onFail: (m: string) => vo
           <div className="r"><span className={`pill ${conn}`} title="Connection to the marketplace"><i /><span>{conn}</span></span><span className="small muted">{st.me?.name ?? '…'} · {live} live</span></div>
           <input className="search" type="search" placeholder="Search clients" aria-label="Search clients" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
-        <ChatList st={st} select={pick} q={q} />
+        <ChatList st={st} select={pick} q={q} view={view} goDash={() => { setView({ type: 'dash' }); setPanel('chat'); }} history={history} stats={stats} openHist={(c) => { setView({ type: 'history', cid: c }); setPanel('chat'); }} />
       </aside>
       <section id="center" aria-label="Main">
-        {sel ? <div className="panes"><ChatPane key={sel.id} st={st} s={sel} actions={actions} draft={drafts[sel.id] ?? ''} setDraft={setDraft} ai={ai} onBack={() => setPanel('queue')} /></div> : (
-          <div className="blank"><h2>{st.presence === 'ONLINE' ? 'Waiting for a client' : 'You are ' + st.presence.toLowerCase()}</h2><p className="muted">{st.presence === 'ONLINE' ? 'A request will appear here with a countdown.' : 'Go online to start receiving requests.'}</p></div>
-        )}
+        {view.type === 'dash' && <Dashboard st={st} actions={actions} stats={stats} name={(st.me?.name ?? '').split(' ')[0]} />}
+        {view.type === 'history' && (() => { const h = history.find((x) => x.client === view.cid); return h ? <div className="panes"><History h={h} advisorId={st.me?.id ?? 'me'} onBack={() => setPanel('queue')} /></div> : null; })()}
+        {view.type === 'session' && (sel ? (
+          <div className={`panes${ids.length > 1 ? ' duel' : ''}`}>
+            {ids.map((id, i) => (
+              <ChatPane key={id} st={st} s={st.sessions[id]} actions={actions} draft={drafts[id] ?? ''} setDraft={(v) => setDrafts((d) => ({ ...d, [id]: v }))} ai={ai}
+                past={history.find((h) => h.client.toLowerCase() === st.sessions[id].clientName.toLowerCase())} openHist={() => { setView({ type: 'history', cid: st.sessions[id].clientName }); }} onBack={() => setPanel('queue')} duel={liveList.length >= 2 && i === 0 ? { on: duel, toggle: () => setDuel(!duel) } : undefined} />
+            ))}
+          </div>
+        ) : null)}
       </section>
       <nav className="tabs" aria-label="Panels">
         <button data-p="queue" onClick={() => setPanel('queue')}>Chats{waiting > 0 && <span className="badge">{waiting}</span>}</button>

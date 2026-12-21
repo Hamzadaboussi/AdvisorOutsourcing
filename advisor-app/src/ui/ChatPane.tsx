@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Actions } from '../actions';
 import type { AIProvider } from '../ai/provider';
 import type { Msg, Sess, State } from '../state/types';
@@ -9,9 +9,13 @@ import type { Tab } from './Drawer';
 import { loadFile } from '../ai/clientfile';
 import type { ClientFile } from '../ai/clientfile';
 import { STAGES } from '../ai/coach';
+import type { HistClient } from '../net/backend';
+import { CHIPS, DECK, EMO, TPL, fillTpl } from './templates';
+import { histDate } from './History';
 import { useCoach, useStudio } from '../ai/useAssist';
 
-const MOODS = ['calm', 'anxious', 'sad', 'angry', 'hopeful', 'skeptical'];
+const RT = 60, NUDGE_MS = 30_000;
+const SMILE = <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="9" /><path d="M8.5 14.5c.9 1.2 2.1 1.8 3.5 1.8s2.6-.6 3.5-1.8M9 9.8v.1M15 9.8v.1" /></svg>;
 
 function Bubble({ m, tail }: { m: Msg; tail: boolean }) {
   const inn = m.dir === 'in';
@@ -28,8 +32,9 @@ function Bubble({ m, tail }: { m: Msg; tail: boolean }) {
   );
 }
 
-export function ChatPane({ st, s, actions, draft, setDraft, ai, onBack }: {
+export function ChatPane({ st, s, actions, draft, setDraft, ai, onBack, duel, past, openHist }: {
   st: State; s: Sess; actions: Actions; draft: string; setDraft: (v: string) => void; ai: AIProvider; onBack: () => void;
+  duel?: { on: boolean; toggle: () => void }; past?: HistClient; openHist?: () => void;
 }) {
   const now = useNow(250) + st.clockOffsetMs;
   const left = Date.parse(s.endAt) - now;
@@ -37,9 +42,21 @@ export function ChatPane({ st, s, actions, draft, setDraft, ai, onBack }: {
   const off = st.link !== 'live' || closed;
   const endRef = useRef<HTMLDivElement>(null);
   const idle = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [note, setNote] = useState('');
-  const [mood, setMood] = useState('calm');
   const [ending, setEnding] = useState(false);
+  const [closing, setClosing] = useState('');
+  const [sendClosing, setSendClosing] = useState(true);
+  const [note, setNote] = useState('');
+  const [pastOpen, setPastOpen] = useState(false);
+  const [emo, setEmo] = useState(false);
+  const [emoTab, setEmoTab] = useState('Suggested');
+  const [queue, setQueue] = useState(0);
+  const stopRef = useRef({ stopped: false });
+  const taRef = useRef<HTMLTextAreaElement>(null);
+  const msgsRef = useRef<HTMLDivElement>(null);
+  const [away, setAway] = useState(0);
+  const atBottom = useRef(true);
+  const [quietOff, setQuietOff] = useState(0);
+  const name1 = s.clientName.split(' ')[0];
   const [drawer, setDrawer] = useState(false);
   const [tab, setTab] = useState<Tab>('coach');
   const advisorId = st.me?.id ?? 'me';
@@ -48,7 +65,11 @@ export function ChatPane({ st, s, actions, draft, setDraft, ai, onBack }: {
   const studio = useStudio(st, s, actions, ai, file, '', coach.out);
   const open = (t: Tab) => { setTab(t); setDrawer(true); };
 
-  useEffect(() => { endRef.current?.scrollIntoView({ block: 'end' }); }, [s.messages.length, s.typing]);
+  useLayoutEffect(() => {
+    if (atBottom.current) { endRef.current?.scrollIntoView({ block: 'end' }); setAway(0); }
+    else setAway((n) => n + 1);
+  }, [s.messages.length]);
+  useEffect(() => { if (atBottom.current) endRef.current?.scrollIntoView({ block: 'end' }); }, [s.typing]);
   useEffect(() => () => { if (idle.current) clearTimeout(idle.current); }, []);
 
   const onType = (v: string) => {
@@ -62,13 +83,59 @@ export function ChatPane({ st, s, actions, draft, setDraft, ai, onBack }: {
     if (!parts.length || off) return;
     setDraft('');
     actions.typing(s.id, false);
-    for (const p of parts) await actions.send(s.id, p);
+    await runLines(parts);
   };
+  const runLines = async (lines: string[]) => {
+    if (off || !lines.length) return;
+    stopRef.current = { stopped: false };
+    await actions.sendMany(s.id, lines, stopRef.current, setQueue);
+  };
+
+  const openEnd = () => { setClosing(fillTpl(TPL[6].t, name1)); setNote(summary()); setSendClosing(true); setEnding(true); };
+  const summary = () => {
+    const mine = s.messages.filter((m) => m.dir === 'out');
+    const lastA = mine.length ? mine[mine.length - 1].text.split(/(?<=[.!?])\s/)[0] : '';
+    return `Talked with ${name1}.${lastA ? ' Left with: ' + lastA.slice(0, 110) : ''}`;
+  };
+  const finish = async () => {
+    setEnding(false);
+    if (!closed && sendClosing && closing.trim()) await actions.send(s.id, closing.trim());
+    if (!closed) await actions.hangUp(s.id);
+    if (note.trim()) await actions.saveNote(s.id, note.trim(), '');
+  };
+  // a session the client or the clock closed asks for its note after a moment, like the prototype
+  useEffect(() => {
+    if (s.state !== 'OVER') return;
+    const t = setTimeout(() => { setNote(summary()); setEnding(true); }, 1500);
+    return () => clearTimeout(t);
+  }, [s.state]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const thread = s.messages.filter((m) => m.dir !== 'sys');
   const items = s.messages;
-  const first = s.clientName.split(' ')[0];
   const pres = s.typing ? { k: 'ty', t: 'typing…' } : closed ? { k: 'off', t: 'Session closed' } : { k: 'on', t: 'In session' };
+
+  const lastReal = [...s.messages].reverse().find((m) => m.dir !== 'sys');
+  const waitingSince = !closed && lastReal?.dir === 'in' ? Date.parse(lastReal.ts) : 0;
+  const waitMs = waitingSince ? Math.max(0, now - waitingSince) : 0;
+  const lvl = !waitingSince ? 'ok' : waitMs > RT * 1000 ? 'late' : waitMs > RT * 700 ? 'soon' : 'ok';
+  const youTyping = !!draft.trim();
+  const quietMs = lastReal?.dir === 'out' && !closed ? now - Date.parse(lastReal.ts) : 0;
+  const nudge = !closed && !s.typing && lastReal?.dir === 'out' && quietMs > NUDGE_MS && quietOff !== Date.parse(lastReal.ts);
+  const tplQ = /^\/(\w*)$/.exec(draft);
+  const tplList = tplQ ? TPL.filter((t) => t.k.toLowerCase().replace(/\s/g, '').startsWith(tplQ[1].toLowerCase())) : [];
+  const mood = coach.out?.mood ?? '';
+  const sug = /distress|crisis|despair|hopeless/i.test(mood) ? ['🤍', '🫂', '🕊️'] : /worr|anx|afraid|scared|sad|hurt|guilt|torn|heavy|nervous/i.test(mood) ? ['🤍', '🫂', '🌿', '🙏', '🕊️', '🌤️'] : /reliev|grate|happy|calm|hopeful|reassur/i.test(mood) ? ['😊', '🙏', '✨', '🌸', '💛', '🫶'] : ['🌙', '🤔', '🙂', '✨', '🌿', '🔮'];
+  const emoList = emoTab === 'Suggested' ? sug : EMO[emoTab];
+  const insert = (t: string) => {
+    const ta = taRef.current; const a = ta?.selectionStart ?? draft.length, b = ta?.selectionEnd ?? draft.length;
+    const v = draft.slice(0, a) + t + draft.slice(b); setDraft(v); onType(v);
+    requestAnimationFrame(() => { ta?.focus(); ta?.setSelectionRange(a + t.length, a + t.length); });
+  };
+  const pullCard = () => { const c = DECK[Math.floor(Math.random() * DECK.length)]; setDraft(`I drew ${c[0]} for you: ${c[1]}.`); };
+  const topic = '';
+  const chips = CHIPS.filter((k) => k !== 'Welcome back' || !!past);
+  const scrolled = () => { const el = msgsRef.current; if (!el) return; atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40; if (atBottom.current) setAway(0); };
+  const lastPast = past?.sessions[0];
 
   return (
     <article className={`pane${drawer ? ' dock' : ''}`} style={{ ['--cc' as string]: colOf(s.clientName) }}>
@@ -79,11 +146,25 @@ export function ChatPane({ st, s, actions, draft, setDraft, ai, onBack }: {
           <span className="who"><strong>{s.clientName}</strong><span className={`sub${s.typing ? ' ty' : ''}`}>{pres.t}</span></span>
         </button>
         <span className="grow" />
-        {!closed && <button className="hang" onClick={() => setEnding(true)} aria-label={`End session with ${s.clientName}`}>{HANG}<span>End</span></button>}
+        {duel && <button className="btn" onClick={duel.toggle}>{duel.on ? 'Single chat' : 'Side by side'}</button>}
+        {!closed && <button className="hang" onClick={openEnd} aria-label={`End session with ${s.clientName}`}>{HANG}<span>End</span></button>}
         <div className="clock"><span className={`mono${!closed && left < 30000 ? ' crit' : !closed && left < 60000 ? ' low' : ''}`}>{closed ? 'Closed' : mmss(left)}</span><small>{closed ? 'session over' : 'left in pack'}</small></div>
       </header>
 
-      <div className="msgs">
+      <div className="ctx">
+        {file.rel.slice(0, 3).map((r, i) => <button key={i} className="cx" onClick={() => open('file')}>{r.name} · {r.rel.toLowerCase()}</button>)}
+        {file.rel.length > 3 && <button className="cx plain" onClick={() => open('file')}>+{file.rel.length - 3} more</button>}
+        <button className="cx file" onClick={() => open('file')}>Client file</button></div>
+
+      {lastPast && (
+        <div className="pastbar">
+          <button className="pastsum" aria-expanded={pastOpen} onClick={() => setPastOpen(!pastOpen)}><b>Last session</b><span className="pm1">{histDate(lastPast.startedAt)}</span><span className="pm2">{lastPast.note || 'No note'}</span><i>{pastOpen ? '▴' : '▾'}</i></button>
+          {pastOpen && <div className="pastlist">{past!.sessions.map((y) => <div className="pastrow" key={y.id}><b>{histDate(y.startedAt)} · {mmss(y.durSec * 1000)}</b><span>{y.note || 'No note'}</span></div>)}
+            {openHist && <button className="btn" onClick={openHist}>Read the old chats</button>}</div>}
+        </div>
+      )}
+
+      <div className="msgs" ref={msgsRef} onScroll={scrolled}>
         <div className="sep new">New paid session · {hhmm(s.startedAt)}</div>
         {items.map((m, i) => {
           if (m.dir === 'sys') return <div key={m.id} className="sep">{m.text}</div>;
@@ -93,16 +174,22 @@ export function ChatPane({ st, s, actions, draft, setDraft, ai, onBack }: {
         <div className={`typrow${s.typing ? ' on' : ''}`}><div><div className="b in tail"><div className="dots" aria-label="Typing"><span /><span /><span /></div></div></div></div>
         <div ref={endRef} />
       </div>
+      <div className="jw"><button className="jump" hidden={away === 0} onClick={() => { atBottom.current = true; endRef.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }); setAway(0); }}>↓ <b>{away}</b> new</button></div>
+
+      {queue > 0 && <div className="oqb"><span>Typing and sending · <b>{queue} more message{queue > 1 ? 's' : ''}</b></span><button className="btn" onClick={() => { stopRef.current.stopped = true; }}>Stop</button></div>}
+      <div className={`live${waitingSince || youTyping ? ' on' : ''}`} data-lvl={lvl}>
+        <span className="lw">{waitingSince ? `${name1} is waiting · ${mmss(waitMs)}` : ''}</span>
+        <span className="slab" style={{ visibility: waitingSince ? 'visible' : 'hidden' }}><b style={{ width: `${waitingSince ? Math.min(100, waitMs / (RT * 10)) : 0}%` }} /></span>
+        <span className="lt">{youTyping ? `${name1} can see you typing` : `target ${mmss(RT * 1000)}`}</span>
+      </div>
+      {nudge && <div className="slot"><span><b>{name1} has been quiet for {mmss(quietMs)}.</b> A short nudge can bring them back.</span>
+        <button className="btn ai" onClick={() => setDraft(`${name1}, are you still with me? I am here when you are ready.`)}>Add a nudge</button>
+        <button className="btn" onClick={() => setQuietOff(Date.parse(lastReal!.ts))}>Wait</button></div>}
 
       {st.channel !== 'LIVE' && !closed && <p className="offnote">The marketplace connection is {st.channel === 'DOWN' ? 'down' : 'unstable'}. What you write is held and sent in order when it is back.</p>}
 
       {closed ? (
-        <div className="cbox">
-          <label className="small muted" htmlFor="note">Private session note, saved to history</label>
-          <textarea id="note" rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="What the client needed, what you said, what to follow up…" />
-          <div className="moods">{MOODS.map((m) => <button key={m} className={`btn${mood === m ? ' on' : ''}`} onClick={() => setMood(m)}>{m}</button>)}</div>
-          <div><button className="btn accent big" disabled={!note.trim()} onClick={() => void actions.saveNote(s.id, note.trim(), mood)}>Save note and finish</button></div>
-        </div>
+        <p className="offnote">The session is closed. {s.state === 'OVER' && <button className="btn accent" onClick={() => { setNote(summary()); setEnding(true); }}>Write your note</button>}</p>
       ) : (
         <>
         {coach.mode !== 'script' || coach.out ? (
@@ -111,30 +198,44 @@ export function ChatPane({ st, s, actions, draft, setDraft, ai, onBack }: {
             <button className="btn ai" disabled={!coach.out?.secs.say?.text} onClick={() => setDraft(coach.out?.secs.say?.text ?? '')}>Draft it</button>
             <button className="btn" onClick={() => open('coach')}>Open coach</button></div>
         ) : null}
+        <div className="chips">{chips.map((k) => <button key={k} className="btn" disabled={off} onClick={() => setDraft(fillTpl(TPL.find((t) => t.k === k)!.t, name1, topic || undefined))}>{k}</button>)}<button className="btn" disabled={off} onClick={pullCard}>Pull a card</button></div>
         <div className="comp">
+          <button className="ic" title="Templates" aria-label="Templates" disabled={off} onClick={() => { setDraft('/'); taRef.current?.focus(); }}>/</button>
+          <button className="ic" title="Emoji" aria-label="Emoji" disabled={off} onClick={() => setEmo(!emo)}>{SMILE}</button>
           <textarea
-            value={draft} rows={1}
+            ref={taRef} value={draft} rows={1} disabled={off}
             onChange={(e) => onType(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void submit(); } }}
-            placeholder={`Reply to ${first}. A blank line starts a new message.`}
+            onKeyDown={(e) => { if (e.key === 'Escape') { setEmo(false); if (tplQ) setDraft(''); } if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void submit(); } }}
+            placeholder={`Reply to ${name1}`}
           />
           <button className="ic aib" onClick={() => open('studio')} title="AI studio: write and refine with the AI" aria-label="Open the AI studio">{SPARK}</button>
           <button className="sendb" onClick={() => void submit()} disabled={!draft.trim() || off} aria-label="Send">{SENDI}</button>
+          <div className="menu" hidden={!tplQ}>{tplQ && (tplList.length ? tplList.map((t) => <button key={t.k} onClick={() => setDraft(fillTpl(t.t, name1))}>{t.k}<small>{t.g} · {fillTpl(t.t, name1).slice(0, 60)}…</small></button>) : <button disabled>No template matches</button>)}</div>
+          <div className="emo" hidden={!emo}>
+            <div className="ect">{['Suggested', ...Object.keys(EMO)].map((t) => <button key={t} className={t === emoTab ? 'on' : ''} onClick={() => setEmoTab(t)}>{t}</button>)}</div>
+            {emoTab === 'Suggested' && <div className="small muted">Fits {name1}’s mood right now{mood ? `: ${mood}` : ''}</div>}
+            <div className="eg">{emoList.map((e) => <button key={e} aria-label={`Insert ${e}`} onClick={() => insert(e)}>{e}</button>)}</div>
+          </div>
         </div>
         </>
       )}
-      {thread.length === 0 && !closed && <p className="hint">Nothing yet. The client's first message will show here.</p>}
 
-      {drawer && <Drawer s={s} advisorId={advisorId} tab={tab} setTab={setTab} coach={coach} studio={studio} file={file} setFile={setFile} draft={draft} setDraft={setDraft} actions={actions} mode={coach.mode} onClose={() => setDrawer(false)} />}
+      {drawer && <Drawer s={s} advisorId={advisorId} tab={tab} setTab={setTab} coach={coach} studio={studio} file={file} setFile={setFile} draft={draft} setDraft={setDraft} runLines={runLines} mode={coach.mode} onClose={() => setDrawer(false)} />}
 
       {ending && (
         <div className="alertbg" role="dialog" aria-modal="true" aria-labelledby="end-h">
           <div className="acard" style={{ ['--cc' as string]: colOf(s.clientName) }}>
-            <h2 id="end-h">End session with {first}?</h2>
-            <div className="muted">{thread.length} messages so far. You will write your note next.</div>
+            <h2 id="end-h">{s.state === 'OVER' ? (left <= 0 ? 'Time is up' : `${name1} hung up`) : `End session with ${name1}?`}</h2>
+            <div className="muted">{mmss(Math.min(s.packMs, Math.max(0, now - Date.parse(s.startedAt))))} of {mmss(s.packMs)} · {thread.length} messages</div>
+            <div className="endf">
+              {!closed && <><label htmlFor="endmsg">Closing message</label><textarea id="endmsg" rows={3} value={closing} onChange={(e) => setClosing(e.target.value)} />
+                <label className="chk"><input type="checkbox" checked={sendClosing} onChange={(e) => setSendClosing(e.target.checked)} /> Send it before ending</label></>}
+              <label htmlFor="endnote">Private session note, saved to history</label>
+              <textarea id="endnote" rows={3} value={note} onChange={(e) => setNote(e.target.value)} />
+            </div>
             <div className="btns">
-              <button className="btn accent big" onClick={() => { setEnding(false); void actions.hangUp(s.id); }}>End session</button>
-              <button className="btn" onClick={() => setEnding(false)}>Keep chatting</button>
+              <button className="btn accent big" onClick={() => void finish()}>{closed ? 'Save note and finish' : 'End session'}</button>
+              {!closed && <button className="btn" onClick={() => setEnding(false)}>Keep chatting</button>}
             </div>
           </div>
         </div>

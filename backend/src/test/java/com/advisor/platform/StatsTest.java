@@ -1,0 +1,64 @@
+package com.advisor.platform;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.advisor.platform.adapter.AdapterHealth;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.ActiveProfiles;
+
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@ActiveProfiles("test")
+@Import(TestConfig.class)
+class StatsTest {
+    @LocalServerPort int port;
+    @Autowired TestAdapter channel;
+
+    private JsonNode get(String token, String path) throws Exception {
+        HttpResponse<String> r = HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).header("authorization", "Bearer " + token).build(), HttpResponse.BodyHandlers.ofString());
+        assertThat(r.statusCode()).isEqualTo(200);
+        return new ObjectMapper().readTree(r.body());
+    }
+
+    @Test
+    void aFinishedSessionShowsInTheDashboardAndInHistoryWithItsNote() throws Exception {
+        if (channel.health() != AdapterHealth.LIVE) channel.setChannel(AdapterHealth.LIVE);
+        WsClient a = WsClient.connect(port, "tok-sana", -1);
+        a.cmd("{\"cmd\":\"set_presence\",\"state\":\"ONLINE\"}");
+        String ext = "c-" + UUID.randomUUID().toString().substring(0, 6);
+        channel.sink.offer(ext, "Lina Stats", "asks about love");
+        String sid = a.waitFor("request_offered", 2000).path("sessionId").asText();
+        a.cmd("{\"cmd\":\"claim\",\"sessionId\":\"" + sid + "\"}");
+        channel.sink.clientMessage(ext, "hello are you there", java.time.Instant.now());
+        Thread.sleep(300);
+        a.cmd("{\"cmd\":\"send_message\",\"sessionId\":\"" + sid + "\",\"clientMsgId\":\"s1\",\"text\":\"yes i am here\"}");
+        a.waitFor("session_over", 5000);
+        a.cmd("{\"cmd\":\"save_note\",\"sessionId\":\"" + sid + "\",\"text\":\"asked about love\",\"mood\":\"hopeful\"}");
+        a.waitFor("session_ended", 2000);
+
+        JsonNode stats = get("tok-sana", "/me/stats");
+        assertThat(stats.path("today").path("sessions").asInt()).isGreaterThanOrEqualTo(1);
+        assertThat(stats.path("days")).hasSize(7);
+        assertThat(stats.path("weekSessions").asInt()).isGreaterThanOrEqualTo(1);
+
+        JsonNode hist = get("tok-sana", "/me/history");
+        JsonNode lina = null;
+        for (JsonNode c : hist) if ("Lina Stats".equals(c.path("client").asText())) lina = c;
+        assertThat(lina).isNotNull();
+        JsonNode s0 = lina.path("sessions").get(0);
+        assertThat(s0.path("note").asText()).isEqualTo("asked about love");
+        assertThat(s0.path("messages")).hasSize(2);
+        assertThat(get("tok-karim", "/me/history").toString()).doesNotContain("Lina Stats");
+        a.close();
+    }
+}

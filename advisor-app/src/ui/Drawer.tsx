@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Actions } from '../actions';
 import { QUICKS, SECS, STAGES } from '../ai/coach';
 import { saveFile } from '../ai/clientfile';
 import type { ClientFile } from '../ai/clientfile';
@@ -11,9 +10,9 @@ export type Tab = 'file' | 'coach' | 'studio';
 type Coach = ReturnType<typeof useCoach>;
 type Studio = ReturnType<typeof useStudio>;
 
-export function Drawer({ s, advisorId, tab, setTab, coach, studio, file, setFile, draft, setDraft, actions, mode, onClose }: {
+export function Drawer({ s, advisorId, tab, setTab, coach, studio, file, setFile, draft, setDraft, runLines, mode, onClose }: {
   s: Sess; advisorId: string; tab: Tab; setTab: (t: Tab) => void; coach: Coach; studio: Studio; file: ClientFile; setFile: (f: ClientFile) => void;
-  draft: string; setDraft: (v: string) => void; actions: Actions; mode: string; onClose: () => void;
+  draft: string; setDraft: (v: string) => void; runLines: (l: string[]) => Promise<void>; mode: string; onClose: () => void;
 }) {
   const tabs: [Tab, string][] = [['file', 'Client file'], ['coach', 'Coach'], ['studio', 'AI studio']];
   return (
@@ -25,15 +24,15 @@ export function Drawer({ s, advisorId, tab, setTab, coach, studio, file, setFile
       </header>
       <nav className="dtabs">{tabs.map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</nav>
       {tab === 'file' && <FileTab s={s} advisorId={advisorId} file={file} setFile={setFile} />}
-      {tab === 'coach' && <CoachTab s={s} coach={coach} setDraft={setDraft} actions={actions} setTab={setTab} />}
-      {tab === 'studio' && <StudioTab s={s} studio={studio} draft={draft} setDraft={setDraft} actions={actions} />}
+      {tab === 'coach' && <CoachTab s={s} coach={coach} setDraft={setDraft} runLines={runLines} setTab={setTab} />}
+      {tab === 'studio' && <StudioTab s={s} studio={studio} draft={draft} setDraft={setDraft} runLines={runLines} />}
     </aside>
   );
 }
 
 const parts = (t: string) => t.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
 
-function CoachTab({ s, coach, setDraft, actions, setTab }: { s: Sess; coach: Coach; setDraft: (v: string) => void; actions: Actions; setTab: (t: Tab) => void }) {
+function CoachTab({ s, coach, setDraft, runLines, setTab }: { s: Sess; coach: Coach; setDraft: (v: string) => void; runLines: (l: string[]) => Promise<void>; setTab: (t: Tab) => void }) {
   const o = coach.out;
   const closed = s.state !== 'ACTIVE';
   return (
@@ -53,7 +52,7 @@ function CoachTab({ s, coach, setDraft, actions, setTab }: { s: Sess; coach: Coa
                 <div className="draftprev">{parts(d?.text ?? '').map((t, i) => <p key={i}>{t}</p>)}{!d?.text && <p className="small muted">{coach.busy ? 'Reading the chat…' : 'Nothing yet.'}</p>}</div>
                 <div className="tn">
                   <button className="btn ai" disabled={!d?.text || closed} onClick={() => setDraft(d?.text ?? '')}>Put it in my reply</button>
-                  {parts(d?.text ?? '').length > 1 && <button className="btn" disabled={closed} onClick={() => void actions.sendMany(s.id, parts(d?.text ?? ''))}>Send as {parts(d?.text ?? '').length} messages</button>}
+                  {parts(d?.text ?? '').length > 1 && <button className="btn" disabled={closed} onClick={() => void runLines(parts(d?.text ?? ''))}>Send as {parts(d?.text ?? '').length} messages</button>}
                   <button className="btn" onClick={() => setTab('studio')}>Refine</button>
                 </div>
               </>
@@ -89,7 +88,7 @@ function Reveal({ text, animate, onTick }: { text: string; animate: boolean; onT
   return <>{ps.map((p, i) => <p key={i}>{p}{shown < tok.length && i === ps.length - 1 && <span className="caret" />}</p>)}</>;
 }
 
-function StudioTab({ s, studio, draft, setDraft, actions }: { s: Sess; studio: Studio; draft: string; setDraft: (v: string) => void; actions: Actions }) {
+function StudioTab({ s, studio, draft, setDraft, runLines }: { s: Sess; studio: Studio; draft: string; setDraft: (v: string) => void; runLines: (l: string[]) => Promise<void> }) {
   const [q, setQ] = useState('');
   const th = useRef<HTMLDivElement>(null);
   const closed = s.state !== 'ACTIVE';
@@ -113,7 +112,7 @@ function StudioTab({ s, studio, draft, setDraft, actions }: { s: Sess; studio: S
                   <>
                     <button className="btn ai" disabled={closed} onClick={() => setDraft(t.text)}>Use in reply</button>
                     <button className="btn" disabled={closed} onClick={() => setDraft(draft.trim() ? draft.trim() + '\n\n' + t.text : t.text)}>Add to reply</button>
-                    {parts(t.text).length > 1 && <button className="btn" disabled={closed} onClick={() => void actions.sendMany(s.id, parts(t.text))}>Send as {parts(t.text).length} messages</button>}
+                    {parts(t.text).length > 1 && <button className="btn" disabled={closed} onClick={() => void runLines(parts(t.text))}>Send as {parts(t.text).length} messages</button>}
                   </>
                 )}
               </div>
@@ -136,7 +135,7 @@ function StudioTab({ s, studio, draft, setDraft, actions }: { s: Sess; studio: S
 
 const RELS = ['Cousin', 'Sister', 'Brother', 'Mother', 'Father', 'Partner', 'Ex-partner', 'Friend', 'Child', 'Colleague'];
 
-function FileTab({ s, advisorId, file, setFile }: { s: Sess; advisorId: string; file: ClientFile; setFile: (f: ClientFile) => void }) {
+export function FileTab({ s, advisorId, file, setFile }: { s: Sess; advisorId: string; file: ClientFile; setFile: (f: ClientFile) => void }) {
   const [fact, setFact] = useState('');
   const [rn, setRn] = useState('');
   const [rr, setRr] = useState('Cousin');

@@ -50,6 +50,9 @@ export class Backend {
     return ((await r.json()) as { text: string }).text;
   }
 
+  stats(): Promise<Stats> { return this.rest('/me/stats'); }
+  history(): Promise<HistClient[]> { return this.rest('/me/history'); }
+
   async aiStatus(): Promise<{ available: boolean; model: string }> { return this.rest('/me/ai/status'); }
 
   private async rest(path: string): Promise<any> {
@@ -141,3 +144,11 @@ export class Backend {
     }
   }
 }
+
+export interface Stats {
+  today: { sessions: number; avgReplySec: number | '' };
+  days: { d: string; min: number; replySec: number | null }[];
+  weekMinutes: number; weekSessions: number; returningPct: number | null;
+}
+export interface HistSession { id: string; startedAt: string | null; durSec: number; note: string; messages: { dir: 'in' | 'out'; text: string; ts: string }[] }
+export interface HistClient { client: string; sessions: HistSession[] }
