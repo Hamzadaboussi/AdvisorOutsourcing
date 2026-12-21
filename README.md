@@ -112,3 +112,13 @@ Run `npm install` in `mock-nebula` first. Then ask: "Create 3 clients with diffe
 ### AI clients with the hosted setup (no PC)
 
 The hosted run also exposes the same tools as a remote MCP server at `<mock link>/mcp/<secret>` (the secret is random per run, printed in `LINKS.md` / the run Summary). In claude.ai: Settings > Connectors > Add custom connector, paste that URL, then ask Claude to play the clients. Anyone with the URL can control the mock clients, so don't share it.
+
+### Hosted setup: one address, AI clients, stable links
+
+`.github/workflows/host-test.yml` serves everything behind one address (`/` app, `/mock/` panel, `/mock/nebula` chat page, `/mcp/<secret>` connector). One-time repo secrets (Settings > Secrets and variables > Actions):
+
+- `NGROK_AUTHTOKEN` and `NGROK_DOMAIN`: a free ngrok account with its free static domain, for a permanent address (otherwise a random trycloudflare address each run).
+- `CLAUDE_CODE_OAUTH_TOKEN`: output of `claude setup-token`, so the mock's clients are played by Claude on your subscription with nobody prompting. Without it the clients are scripted.
+- `MCP_SECRET`: any long random string, so the connector URL never changes.
+
+Local use of the brain: `BRAIN=claude-cli` (needs the `claude` CLI logged in) or `BRAIN=cmd BRAIN_CMD="your-command"` (reads the prompt on stdin, prints JSON `{"lines":[...],"leave":false}`); `AUTO_SPAWN=1 AUTO_EVERY_MS=90000` keeps creating clients.

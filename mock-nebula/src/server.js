@@ -1,3 +1,4 @@
+import { brainFromEnv } from './brain.js';
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, dirname } from 'node:path';
@@ -12,6 +13,10 @@ const mk = new Marketplace({
   packMs: Number(process.env.PACK_MS ?? 300_000),
   clientWpm: Number(process.env.CLIENT_WPM ?? 45),
 });
+
+const brain = brainFromEnv();
+if (brain) { mk.setBrain(brain); console.log(`clients are played by an AI (BRAIN=${process.env.BRAIN})`); }
+if (process.env.AUTO_SPAWN === '1') mk.setAuto(true, Number(process.env.AUTO_EVERY_MS ?? 60_000));
 
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css' };
 

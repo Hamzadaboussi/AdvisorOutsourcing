@@ -43,7 +43,7 @@
 </head>
 <body>
 <aside>
-  <h1>Mock Nebula <a href="/nebula" target="_blank" style="font-weight:400;font-size:12px;margin-left:8px">open the chat page the backend reads →</a></h1>
+  <h1>Mock Nebula <a href="nebula" target="_blank" style="font-weight:400;font-size:12px;margin-left:8px">open the chat page the backend reads →</a></h1>
   <div class="sub">A fake marketplace for testing. Not a real site.</div>
   <div id="list"></div>
 </aside>
@@ -82,7 +82,7 @@ const send = (o) => ws && ws.readyState === 1 && ws.send(JSON.stringify(o));
 const fmt = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 
 function connect() {
-  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ui');
+  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + location.pathname.replace(/\/$/, '') + '/ui');
   ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.type === 'state') { state = m.state; render(); } };
   ws.onclose = () => setTimeout(connect, 1000);
 }

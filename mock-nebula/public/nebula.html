@@ -111,7 +111,7 @@ setInterval(tick, 500);
 function send(f) { if (st.ws?.readyState === 1) st.ws.send(JSON.stringify(f)); }
 function connect() {
   st.conn = 'connecting'; render();
-  const ws = new WebSocket(location.origin.replace(/^http/, 'ws') + '/site'); st.ws = ws;
+  const ws = new WebSocket(location.origin.replace(/^http/, 'ws') + location.pathname.replace(/\/nebula\/?$/, '') + '/site'); st.ws = ws;
   ws.onopen = () => { st.conn = 'live'; st.lastPong = Date.now(); render(); };
   ws.onmessage = (e) => handle(JSON.parse(e.data));
   ws.onclose = () => { st.conn = 'down'; render(); setTimeout(connect, 1200); };

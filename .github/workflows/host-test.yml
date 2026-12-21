@@ -1,57 +1,90 @@
-# Hosts the whole test setup on a GitHub runner and gives you public URLs (Cloudflare quick tunnels).
-# Run it: GitHub -> Actions -> "Host test setup" -> Run workflow. The URLs are in the run's Summary tab.
-# It stops by itself after `minutes` (max 300). Test data only: the URLs are public, anyone with the link can open them.
+# Hosts the whole test setup on a GitHub runner behind ONE address.
+#   <base>/            advisor app          <base>/mock/   mock Nebula panel   <base>/mock/nebula  the chat page
+#   <base>/mcp/<secret> AI connector for claude.ai
+# Stable address: add repo secrets NGROK_AUTHTOKEN and NGROK_DOMAIN (free ngrok static domain). Without them a random trycloudflare address is used.
+# AI clients without prompting: add repo secret CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`). Without it the clients are scripted.
+# Stable connector URL: add repo secret MCP_SECRET (any long random string).
+# Test data only: anyone with the address can open it.
 name: Host test setup
 on:
   workflow_dispatch:
     inputs:
       minutes:
-        description: How long to keep it running
-        default: "120"
+        description: How long to keep it running (max 340)
+        default: "330"
+      auto_spawn:
+        description: Keep creating clients by itself
+        type: boolean
+        default: true
+      spawn_every_seconds:
+        description: Seconds between new clients (when a request is already waiting, none is added)
+        default: "90"
 permissions:
   contents: write
+concurrency:
+  group: host-test
+  cancel-in-progress: true   # a new run replaces the old one (one ngrok address, one set of links)
 jobs:
   host:
     runs-on: ubuntu-latest
-    timeout-minutes: 330
+    timeout-minutes: 355
+    env:
+      NGROK_AUTHTOKEN: ${{ secrets.NGROK_AUTHTOKEN }}
+      NGROK_DOMAIN: ${{ secrets.NGROK_DOMAIN }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      MCP_SECRET_IN: ${{ secrets.MCP_SECRET }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "21", cache: maven }
       - uses: actions/setup-node@v4
         with: { node-version: "22" }
+      - name: Settings
+        run: |
+          echo "MCP_SECRET=${MCP_SECRET_IN:-$(openssl rand -hex 16)}" >> "$GITHUB_ENV"
+          if [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ]; then
+            npm i -g @anthropic-ai/claude-code
+            echo "BRAIN=claude-cli" >> "$GITHUB_ENV"
+          fi
+          if [ "${{ inputs.auto_spawn }}" = "true" ]; then
+            echo "AUTO_SPAWN=1" >> "$GITHUB_ENV"
+            echo "AUTO_EVERY_MS=$(( ${{ inputs.spawn_every_seconds }} * 1000 ))" >> "$GITHUB_ENV"
+          fi
       - name: Build
         run: bash scripts/build-all.sh
-      - name: Secret for the AI connector
-        run: echo "MCP_SECRET=$(openssl rand -hex 16)" >> "$GITHUB_ENV"
       - name: Start
         env: { CHROME_PATH: /usr/bin/google-chrome, HEADLESS: "true" }
-        run: bash scripts/start-all.sh
-      - name: Tunnels
         run: |
-          curl -fsSL -o cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
-          chmod +x cloudflared
-          nohup ./cloudflared tunnel --no-autoupdate --url http://localhost:8080 > t-app.log 2>&1 &
-          nohup ./cloudflared tunnel --no-autoupdate --url http://localhost:4000 > t-mock.log 2>&1 &
-          for f in t-app.log t-mock.log; do
-            for i in $(seq 1 40); do grep -qo 'https://[a-z0-9-]*\.trycloudflare\.com' $f && break; sleep 1; done
-          done
-          APP=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' t-app.log | head -1)
-          MOCK=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' t-mock.log | head -1)
+          bash scripts/start-all.sh
+          nohup node scripts/gateway.mjs > .run/gateway.log 2>&1 &
+          sleep 2
+      - name: Address
+        run: |
+          if [ -n "$NGROK_AUTHTOKEN" ] && [ -n "$NGROK_DOMAIN" ]; then
+            curl -fsSL -o ngrok.tgz https://bin.equinox.io/c/bNyj1mQVY4c/ngrok-v3-stable-linux-amd64.tgz && tar xzf ngrok.tgz
+            ./ngrok config add-authtoken "$NGROK_AUTHTOKEN"
+            nohup ./ngrok http "--url=$NGROK_DOMAIN" 9000 --log=stdout > t.log 2>&1 &
+            BASE="https://$NGROK_DOMAIN"; sleep 6
+          else
+            curl -fsSL -o cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
+            chmod +x cloudflared
+            nohup ./cloudflared tunnel --no-autoupdate --url http://localhost:9000 > t.log 2>&1 &
+            for i in $(seq 1 40); do grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' t.log | grep -v '^https://api\.' | head -1 | grep -q . && break; sleep 1; done
+            BASE=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' t.log | grep -v '^https://api\.' | head -1)
+          fi
           {
             echo "## Open these"
-            echo "- Advisor app: $APP  (sign in: tok-amira / tok-karim / tok-sana)"
-            echo "- Mock Nebula panel: $MOCK"
-            echo "- AI connector URL (paste into claude.ai > Settings > Connectors > Add custom connector): $MOCK/mcp/$MCP_SECRET"
+            echo "- Advisor app: $BASE/  (sign in: tok-amira / tok-karim / tok-sana)"
+            echo "- Mock Nebula panel: $BASE/mock/"
+            echo "- Nebula chat page (what the backend reads): $BASE/mock/nebula"
+            echo "- AI connector URL (claude.ai > Settings > Connectors > Add custom connector): $BASE/mcp/$MCP_SECRET"
+            echo "- Clients: $([ -n "$BRAIN" ] && echo "played by Claude (subscription)" || echo "scripted"); auto-creation: ${AUTO_SPAWN:-off}"
           } | tee -a "$GITHUB_STEP_SUMMARY" links.md
-          # also publish the links on a branch (from a separate folder, so the running files are never touched)
           T=$(mktemp -d); cp links.md "$T/LINKS.md"
           ( cd "$T" && git init -q && git checkout -q -b hosting-links \
             && git -c user.name=github-actions -c user.email=actions@github.com add LINKS.md \
             && git -c user.name=github-actions -c user.email=actions@github.com commit -qm links \
             && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" hosting-links )
-          # prove both tunnels answer from the outside
-          sleep 5
-          for u in "$APP" "$MOCK" "$MOCK/nebula"; do echo "$u -> $(curl -s -o /dev/null -w '%{http_code}' "$u")" | tee -a "$GITHUB_STEP_SUMMARY"; done
+          for u in "$BASE/" "$BASE/mock/" "$BASE/mock/nebula"; do echo "$u -> $(curl -s -o /dev/null -w '%{http_code}' -H 'ngrok-skip-browser-warning: 1' "$u")" | tee -a "$GITHUB_STEP_SUMMARY"; done
       - name: Keep alive
         run: sleep $(( ${{ inputs.minutes }} * 60 ))

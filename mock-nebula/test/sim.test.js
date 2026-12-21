@@ -99,3 +99,29 @@ test('a directed client says only what the director says, over the HTTP API', as
   assert.equal((await api('GET', `/api/clients/${ext}`)).body.state, 'ended');
   assert.equal((await api('POST', `/api/clients/${ext}/say`, { lines: ['x'] })).code, 409);
 });
+
+test('with a brain set, spawned clients are played by it, nudge-free answers, and a failing brain falls back to the script', async () => {
+  frames.length = 0;
+  const prompts = [];
+  mk.setBrain(async (prompt) => { prompts.push(prompt); return 'sure: {"lines":["ok but why","that sounds expensive"],"leave":false}'; });
+  const ext = mk.spawn('layla');
+  await until('offer', () => frames.some((f) => f.t === 'offer' && f.ext === ext));
+  agent.send(JSON.stringify({ t: 'accept', ext }));
+  await until('started', () => frames.some((f) => f.t === 'started' && f.ext === ext));
+  await until('the brain opens', () => frames.filter((f) => f.t === 'msg' && f.ext === ext).length === 2);
+  assert.deepEqual(frames.filter((f) => f.t === 'msg' && f.ext === ext).map((f) => f.text), ['ok but why', 'that sounds expensive']);
+  assert.match(prompts[0], /Layla/);
+  agent.send(JSON.stringify({ t: 'send', ext, text: 'i can see a change coming' }));
+  await until('the brain answers', () => frames.filter((f) => f.t === 'msg' && f.ext === ext).length === 4);
+  assert.match(prompts[1], /i can see a change coming/);
+  // a brain that breaks: the script answers instead
+  mk.setBrain(async () => { throw new Error('boom'); });
+  agent.send(JSON.stringify({ t: 'send', ext, text: 'trust me' }));
+  await until('script answers', () => frames.filter((f) => f.t === 'msg' && f.ext === ext).length >= 5);
+  assert.equal(mk.stats.brainFailed, 1);
+  // a brain that says leave
+  mk.setBrain(async () => '{"lines":["bye"],"leave":true}');
+  agent.send(JSON.stringify({ t: 'send', ext, text: 'wait' }));
+  await until('client leaves', () => frames.some((f) => f.t === 'end' && f.ext === ext), 10000);
+  mk.setBrain(null);
+});

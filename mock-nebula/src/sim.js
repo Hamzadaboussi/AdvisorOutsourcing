@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events';
 import { PERSONAS, ORDER } from './personas.js';
+import { briefOf, buildPrompt, parseAnswer } from './brain.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
@@ -25,6 +26,9 @@ export class Marketplace extends EventEmitter {
     this.stats = { offers: 0, toAgent: 0, fromAgent: 0, drops: 0, buffered: 0, lost: 0 };
     this.autoTimer = null;
   }
+
+  /** brain: async (prompt) => text. When set, every spawned client is played by it instead of the script. */
+  setBrain(fn) { this.brain = fn; }
 
   t(ms) { return ms / this.speed; }
   now() { return Date.now(); }
@@ -69,12 +73,14 @@ export class Marketplace extends EventEmitter {
 
   spawn(personaId, custom = null, manual = false) {
     const persona = custom ?? PERSONAS[personaId] ?? PERSONAS[pick(ORDER)];
+    const ai = !!this.brain && !manual;
+    if (ai) manual = true; // the script stays silent; the brain writes
     const ext = `c-${++this.seq}`;
     const s = {
       ext, persona, name: persona.name, state: 'requested', endedBy: null,
       transcript: [], turn: 0, requestedAt: this.now(), startedAt: null, endAt: null,
       bought: false, replying: false, clientTyping: false, advisorTyping: false,
-      burst: [], quiet: null, timers: [], manual,
+      burst: [], quiet: null, timers: [], manual, ai, nudges: 0,
     };
     this.sessions.set(ext, s);
     this.stats.offers++;
@@ -142,7 +148,8 @@ export class Marketplace extends EventEmitter {
     this.toAgent({ t: 'started', ext: s.ext, endAt: s.endAt });
     this.schedulePackEnd(s);
     // the client already asked the first question with the request: the rest follows
-    if (s.persona.opening.length > 1) this.playLines(s, s.persona.opening.slice(1).flat().map((x) => [x]), 400);
+    if (s.ai) setTimeout(() => this.aiRespond(s, false), this.t(900)); // the brain writes the first lines itself
+    else if (s.persona.opening.length > 1) this.playLines(s, s.persona.opening.slice(1).flat().map((x) => [x]), 400);
     this.changed();
   }
 
@@ -159,8 +166,46 @@ export class Marketplace extends EventEmitter {
       this.playLines(s, [[pick(['wait', 'what do you mean', 'hmm', 'ok but'])]], 0);
     }
     clearTimeout(s.quiet);
-    if (!s.manual) s.quiet = setTimeout(() => this.clientRespond(s), this.t(1500));
+    if (s.ai) { s.nudges = 0; s.quiet = setTimeout(() => this.aiRespond(s, false), this.t(1800)); }
+    else if (!s.manual) s.quiet = setTimeout(() => this.clientRespond(s), this.t(1500));
     this.changed();
+  }
+
+  // ---------------------------------------------------------------- brain
+
+  armNudge(s) {
+    clearTimeout(s.nudge);
+    if (!s.ai || s.nudges >= 2) return;
+    s.nudge = setTimeout(() => this.aiRespond(s, true), this.t(35_000));
+  }
+
+  /** The brain decides what the client writes next; if it fails, the scripted persona answers instead. */
+  async aiRespond(s, silent) {
+    if (s.state !== 'active') return;
+    if (s.replying || s.thinking) { s.quiet = setTimeout(() => this.aiRespond(s, silent), this.t(800)); return; }
+    s.thinking = true;
+    try {
+      if (silent) s.nudges++;
+      const v = this.view(s.ext);
+      let ans = null;
+      try {
+        ans = parseAnswer(await this.brain(buildPrompt({ brief: briefOf(s.persona), transcript: v.transcript, secondsLeft: v.secondsLeft, silent })));
+        if (!ans) throw new Error('unreadable answer');
+        this.stats.brainOk = (this.stats.brainOk ?? 0) + 1;
+      } catch (e) {
+        this.stats.brainFailed = (this.stats.brainFailed ?? 0) + 1;
+        console.log('brain failed, using the script:', e.message);
+        const p = s.persona;
+        const hit = p.replies.find((r) => r.match.test(s.burst.join(' ')));
+        const lines = hit ? pick(hit.lines) : (p.fallback?.length ? p.fallback[s.turn++ % p.fallback.length] : ['hmm']);
+        ans = { lines, leave: false };
+      }
+      s.burst = [];
+      if (s.state !== 'active') return;
+      if (ans.lines.length) await this.playLines(s, ans.lines.map((x) => [x]), 300);
+      if (ans.leave) this.end(s, 'client', 'client left');
+      else this.armNudge(s);
+    } finally { s.thinking = false; }
   }
 
   // -------------------------------------------------------------- script
@@ -220,6 +265,7 @@ export class Marketplace extends EventEmitter {
 
   end(s, by, why) {
     if (s.state === 'ended') return;
+    clearTimeout(s.nudge);
     s.state = 'ended';
     s.endedBy = by;
     clearTimeout(s.quiet);
