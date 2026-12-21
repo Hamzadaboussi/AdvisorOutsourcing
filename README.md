@@ -157,3 +157,5 @@ Schema and conventions: [docs/schema.md](docs/schema.md). Local runs use an in-m
 **Top bar.** One bar across the top of the advisor app holds the Psychotherapy identity, the availability switch (Offline / Online / Pause, the whole bar is coloured by status) and the account menu (AI settings, Sign out).
 
 **Mock clients wait or cut in.** Each time the advisor starts typing, an AI client decides: wait to hear the whole idea (most of the time), or, by mood (hard, chatty and skeptical clients more often), cut in a few seconds later with one short extra line.
+
+**Auto reply safeguards.** The first message is one short greeting by name within about 3 seconds. A client who writes a lot (several messages or a long one) gets one short paragraph, not a stream of lines. A client who keeps writing is still answered: after two re-plans the AI sends what it has and the next answer picks up the newer messages. A reply that refuses, explains itself or talks about the client in the third person is never sent; the AI retries once, then auto reply stops with a note and the advisor takes over.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Msg } from '../state/types';
-import { SENSITIVE, autoPrompt, parseReply, pickShape, unreadOf } from './useAutopilot';
+import { SENSITIVE, autoPrompt, isMeta, parseReply, pickShape, unreadOf } from './useAutopilot';
 
 const m = (id: string, dir: 'in' | 'out' | 'sys', text: string): Msg => ({ id, dir, text, ts: '2026-01-01T10:00:00Z' });
 
@@ -69,4 +69,27 @@ describe('cutting the model answer to the shape', () => {
     expect(parseReply(long, { kind: 'para', n: 1 })[0].split(' ').length).toBeLessThanOrEqual(75);
   });
   it('returns nothing for an empty answer', () => { expect(parseReply('   ', { kind: 'lines', n: 2 })).toEqual([]); });
+});
+
+describe('replies that must never reach the client', () => {
+  it('blocks refusals and talk about the client in the third person', () => {
+    expect(isMeta(["I won't write the hook version. It's meant to keep someone worried."], 'Omar')).toBe(true);
+    expect(isMeta(['Omar has said the charges are eating his credit.'], 'Omar')).toBe(true);
+    expect(isMeta(['The client seems upset'], 'Omar')).toBe(true);
+  });
+  it('lets normal speech to the client through', () => {
+    expect(isMeta(['I hear you, Omar. Rent stress is heavy.', 'What worries you most right now?'], 'Omar')).toBe(false);
+  });
+  it('a first message asks for one short greeting by name', () => {
+    const p = autoPrompt({ style: 's', studio: 'x', name: 'Tariq', file: 'f', convo: '', unread: [], shape: { kind: 'lines', n: 1 }, steers: [], proactive: false, merged: false, first: true });
+    expect(p).toContain('very first message');
+    expect(p).toContain('Greet Tariq');
+  });
+});
+describe('a client who writes a lot gets a paragraph, not a stream', () => {
+  it('mostly one paragraph for many unread messages', () => {
+    let para = 0;
+    for (let i = 0; i < 1000; i++) if (pickShape(['a', 'b', 'c', 'd'], [], () => (i + 0.5) / 1000).kind === 'para') para++;
+    expect(para).toBeGreaterThan(450);
+  });
 });
