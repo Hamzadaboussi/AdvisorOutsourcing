@@ -41,7 +41,9 @@ jobs:
         with: { node-version: "22" }
       - name: Settings
         run: |
-          echo "MCP_SECRET=${MCP_SECRET_IN:-$(openssl rand -hex 16)}" >> "$GITHUB_ENV"
+          # whatever you typed as MCP_SECRET (spaces, symbols) is turned into a clean, stable URL token
+          if [ -n "$MCP_SECRET_IN" ]; then T=$(printf '%s' "$MCP_SECRET_IN" | sha256sum | cut -c1-32); else T=$(openssl rand -hex 16); fi
+          echo "MCP_SECRET=$T" >> "$GITHUB_ENV"
           if [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ]; then
             npm i -g @anthropic-ai/claude-code
             echo "BRAIN=claude-cli" >> "$GITHUB_ENV"
