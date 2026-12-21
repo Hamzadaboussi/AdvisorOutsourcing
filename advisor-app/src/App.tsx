@@ -86,7 +86,7 @@ function Workspace({ token, onFail }: { token: string; onFail: (m: string) => vo
       </aside>
       <section id="center" aria-label="Main">
         {view.type === 'dash' && <Dashboard st={st} actions={actions} stats={stats} name={(st.me?.name ?? '').split(' ')[0]} />}
-        {view.type === 'history' && (() => { const h = history.find((x) => x.client === view.cid); return h ? <div className="panes"><History h={h} advisorId={st.me?.id ?? 'me'} onBack={() => setPanel('queue')} /></div> : null; })()}
+        {view.type === 'history' && (() => { const h = history.find((x) => x.client === view.cid); return h ? <div className="panes"><History h={h} advisorId={st.me?.id ?? 'me'} actions={actions} onBack={() => setPanel('queue')} /></div> : null; })()}
         {view.type === 'session' && (sel ? (
           <div className={`panes${ids.length > 1 ? ' duel' : ''}`}>
             {ids.map((id, i) => (

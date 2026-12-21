@@ -23,6 +23,7 @@ import org.springframework.test.context.ActiveProfiles;
 class StatsTest {
     @LocalServerPort int port;
     @Autowired TestAdapter channel;
+    @Autowired com.advisor.platform.store.SessionRepo repo;
 
     private JsonNode get(String token, String path) throws Exception {
         HttpResponse<String> r = HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).header("authorization", "Bearer " + token).build(), HttpResponse.BodyHandlers.ofString());
@@ -59,6 +60,26 @@ class StatsTest {
         assertThat(s0.path("note").asText()).isEqualTo("asked about love");
         assertThat(s0.path("messages")).hasSize(2);
         assertThat(get("tok-karim", "/me/history").toString()).doesNotContain("Lina Stats");
-        a.close();
+    }
+
+    private JsonNode put(String token, String path, String json) throws Exception {
+        HttpResponse<String> r = HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).header("authorization", "Bearer " + token)
+                .header("content-type", "application/json").PUT(HttpRequest.BodyPublishers.ofString(json)).build(), HttpResponse.BodyHandlers.ofString());
+        assertThat(r.statusCode()).isEqualTo(200);
+        return new ObjectMapper().readTree(r.body());
+    }
+
+    @Test
+    void theClientFileIsStoredPerAdvisorAndNeverSeenByAnother() throws Exception {
+        if (channel.health() != AdapterHealth.LIVE) channel.setChannel(AdapterHealth.LIVE);
+        repo.clientId("acc-1", "Noor File");
+        put("tok-amira", "/me/clients/Noor%20File/file", "{\"note\":\"likes short answers\",\"facts\":[\"has a cousin\",\"moving in May\"],\"rel\":[{\"name\":\"Sam\",\"rel\":\"Cousin\",\"age\":31}]}");
+        JsonNode f = get("tok-amira", "/me/clients/noor%20file/file");
+        assertThat(f.path("note").asText()).isEqualTo("likes short answers");
+        assertThat(f.path("facts")).hasSize(2);
+        assertThat(f.path("rel").get(0).path("age").asInt()).isEqualTo(31);
+        assertThat(get("tok-karim", "/me/clients/Noor%20File/file").path("facts")).isEmpty();
+        put("tok-amira", "/me/clients/Noor%20File/file", "{\"note\":\"\",\"facts\":[],\"rel\":[]}");
+        assertThat(get("tok-amira", "/me/clients/Noor%20File/file").path("facts")).isEmpty();
     }
 }

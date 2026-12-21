@@ -53,6 +53,12 @@ export class Backend {
   stats(): Promise<Stats> { return this.rest('/me/stats'); }
   history(): Promise<HistClient[]> { return this.rest('/me/history'); }
 
+  clientFile(name: string): Promise<ClientFile> { return this.rest(`/me/clients/${encodeURIComponent(name)}/file`); }
+  async saveClientFile(name: string, f: ClientFile): Promise<void> {
+    const r = await fetch(`${this.base}/me/clients/${encodeURIComponent(name)}/file`, { method: 'PUT', headers: { authorization: 'Bearer ' + this.token, 'content-type': 'application/json' }, body: JSON.stringify(f) });
+    if (!r.ok) throw new Error('save ' + r.status);
+  }
+
   async aiStatus(): Promise<{ available: boolean; model: string }> { return this.rest('/me/ai/status'); }
 
   private async rest(path: string): Promise<any> {
@@ -144,6 +150,8 @@ export class Backend {
     }
   }
 }
+
+import type { ClientFile } from '../ai/clientfile';
 
 export interface Stats {
   today: { sessions: number; avgReplySec: number | '' };

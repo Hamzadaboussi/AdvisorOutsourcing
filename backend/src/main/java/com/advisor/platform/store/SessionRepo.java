@@ -29,50 +29,66 @@ public class SessionRepo {
     }
 
     public void insertOffered(Sess s) {
-        jdbc.sql("INSERT INTO session (id, account_id, external_id, client_name, client_hint, state, offered_at, offer_expires_at, pack_ms) "
+        String clientId = clientId(s.accountId(), s.clientName());
+        jdbc.sql("INSERT INTO session (id, account_id, client_id, external_id, client_hint, state, offered_at, offer_expires_at, pack_ms) "
                         + "VALUES (?,?,?,?,?,?,?,?,?)")
-                .params(s.id(), s.accountId(), s.externalId(), s.clientName(), s.clientHint(), "OFFERED",
+                .params(s.id(), s.accountId(), clientId, s.externalId(), s.clientHint(), "OFFERED",
                         Timestamp.from(s.offeredAt()), Timestamp.from(s.offerExpiresAt()), s.packMs())
                 .update();
     }
 
+    /** The client of an account by name, created on first sight. */
+    public String clientId(String accountId, String name) {
+        String key = name.trim().toLowerCase();
+        var found = jdbc.sql("SELECT id FROM client WHERE account_id = ? AND name_key = ?").params(accountId, key).query(String.class).optional();
+        if (found.isPresent()) return found.get();
+        String id = "cl-" + java.util.UUID.randomUUID().toString().substring(0, 12);
+        try {
+            jdbc.sql("INSERT INTO client (id, account_id, name, name_key, created_at) VALUES (?,?,?,?,?)")
+                    .params(id, accountId, name.trim(), key, Timestamp.from(java.time.Instant.now())).update();
+            return id;
+        } catch (org.springframework.dao.DuplicateKeyException e) {
+            return jdbc.sql("SELECT id FROM client WHERE account_id = ? AND name_key = ?").params(accountId, key).query(String.class).single();
+        }
+    }
+
     public Optional<Sess> get(String id) {
-        return jdbc.sql("SELECT * FROM session WHERE id = ?").param(id).query(SessionRepo::map).optional();
+        return jdbc.sql("SELECT * FROM session_full WHERE id = ?").param(id).query(SessionRepo::map).optional();
     }
 
     /** The newest session of an external id that is not finished. */
     public Optional<Sess> findOpen(String accountId, String externalId) {
-        return jdbc.sql("SELECT * FROM session WHERE account_id = ? AND external_id = ? AND state IN ('OFFERED','ACTIVE','OVER') "
+        return jdbc.sql("SELECT * FROM session_full WHERE account_id = ? AND external_id = ? AND state IN ('OFFERED','ACTIVE','OVER') "
                         + "ORDER BY offered_at DESC LIMIT 1")
                 .params(accountId, externalId).query(SessionRepo::map).optional();
     }
 
     /** The newest session of an external id, finished or not. */
     public Optional<Sess> findLatest(String accountId, String externalId) {
-        return jdbc.sql("SELECT * FROM session WHERE account_id = ? AND external_id = ? ORDER BY offered_at DESC LIMIT 1")
+        return jdbc.sql("SELECT * FROM session_full WHERE account_id = ? AND external_id = ? ORDER BY offered_at DESC LIMIT 1")
                 .params(accountId, externalId).query(SessionRepo::map).optional();
     }
 
     /** Finished sessions that are still worth one more comparison with the marketplace. */
     public List<Sess> endedSince(Instant since) {
-        return jdbc.sql("SELECT * FROM session WHERE state = 'ENDED' AND ended_at >= ? ORDER BY ended_at")
+        return jdbc.sql("SELECT * FROM session_full WHERE state = 'ENDED' AND ended_at >= ? ORDER BY ended_at")
                 .param(java.sql.Timestamp.from(since)).query(SessionRepo::map).list();
     }
 
     public List<Sess> byState(String... states) {
         String in = String.join(",", java.util.Collections.nCopies(states.length, "?"));
-        var spec = jdbc.sql("SELECT * FROM session WHERE state IN (" + in + ") ORDER BY offered_at");
+        var spec = jdbc.sql("SELECT * FROM session_full WHERE state IN (" + in + ") ORDER BY offered_at");
         for (String s : states) spec = spec.param(s);
         return spec.query(SessionRepo::map).list();
     }
 
     public List<Sess> activeOfAccount(String accountId) {
-        return jdbc.sql("SELECT * FROM session WHERE account_id = ? AND state = 'ACTIVE'").param(accountId)
+        return jdbc.sql("SELECT * FROM session_full WHERE account_id = ? AND state = 'ACTIVE'").param(accountId)
                 .query(SessionRepo::map).list();
     }
 
     public List<Sess> recent(int limit) {
-        return jdbc.sql("SELECT * FROM session ORDER BY offered_at DESC LIMIT " + Math.max(1, Math.min(limit, 500)))
+        return jdbc.sql("SELECT * FROM session_full ORDER BY offered_at DESC LIMIT " + Math.max(1, Math.min(limit, 500)))
                 .query(SessionRepo::map).list();
     }
 

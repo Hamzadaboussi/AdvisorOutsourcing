@@ -135,3 +135,7 @@ The advisor app has the coach bar, the Coach tab and the AI studio. They send th
 ## Dashboard and history
 
 `GET /me/stats` (minutes and average first reply for the last 7 days, sessions today, returning-client rate) and `GET /me/history` (finished sessions per client, with the note and the transcript) feed the dashboard and the History list. Targets (1,800 min a week, 60 s reply, 257 min a day, 35% returning) are constants in `advisor-app/src/ui/Dashboard.tsx`.
+
+## Storage
+
+Schema and conventions: [docs/schema.md](docs/schema.md). Local runs use an in-memory database. For a permanent one set `DB_URL`, `DB_USER`, `DB_PASSWORD` (a `jdbc:postgresql://...` URL). In the hosted run add the repository secret `DATABASE_URL` with the `postgresql://user:password@host/dbname?sslmode=require` string from your database host; the workflow converts it. Without it, data is lost when the run ends.

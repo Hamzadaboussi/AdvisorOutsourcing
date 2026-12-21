@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { loadFile } from '../ai/clientfile';
+import { useEffect, useRef, useState } from 'react';
+import type { Actions } from '../actions';
+import { emptyFile } from '../ai/clientfile';
 import type { ClientFile } from '../ai/clientfile';
 import type { HistClient } from '../net/backend';
 import type { Sess } from '../state/types';
@@ -14,8 +15,11 @@ export const histDate = (iso: string | null): string => {
   return d.toDateString() === y.toDateString() ? 'Yesterday' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 };
 
-export function History({ h, advisorId, onBack }: { h: HistClient; advisorId: string; onBack: () => void }) {
-  const [file, setFile] = useState<ClientFile>(() => loadFile(advisorId, h.client));
+export function History({ h, advisorId, actions, onBack }: { h: HistClient; advisorId: string; actions: Actions; onBack: () => void }) {
+  const [file, setFileState] = useState<ClientFile>(emptyFile);
+  const saveT = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => { void actions.backend.clientFile(h.client).then(setFileState).catch(() => {}); }, [actions, h.client]);
+  const setFile = (f: ClientFile) => { setFileState(f); if (saveT.current) clearTimeout(saveT.current); saveT.current = setTimeout(() => void actions.backend.saveClientFile(h.client, f).catch(() => {}), 600); };
   const [dock, setDock] = useState(false);
   const stub = { clientName: h.client, messages: [] } as unknown as Sess;
   return (

@@ -36,7 +36,7 @@ public class StatsController {
     private record Row(String id, String client, Instant started, Instant ended, Instant endAt, String state) {}
 
     private List<Row> rows(String advisor, Instant since) {
-        return jdbc.sql("SELECT id, client_name, started_at, ended_at, end_at, state FROM session WHERE advisor_id = ? AND started_at IS NOT NULL AND started_at >= ? ORDER BY started_at")
+        return jdbc.sql("SELECT id, client_name, started_at, ended_at, end_at, state FROM session_full WHERE advisor_id = ? AND started_at IS NOT NULL AND started_at >= ? ORDER BY started_at")
                 .params(advisor, Timestamp.from(since)).query((rs, n) -> new Row(rs.getString(1), rs.getString(2), at(rs.getTimestamp(3)),
                         at(rs.getTimestamp(4)), at(rs.getTimestamp(5)), rs.getString(6))).list();
     }
@@ -45,12 +45,13 @@ public class StatsController {
     private Map<String, Long> firstReplies(List<Row> rows) {
         Map<String, Long> out = new HashMap<>();
         for (Row r : rows) {
-            List<Map<String, Object>> ms = jdbc.sql("SELECT direction, ts FROM message WHERE session_id = ? ORDER BY ts").param(r.id()).query().listOfRows();
+            record M(String dir, Instant ts) {}
+            List<M> ms = jdbc.sql("SELECT direction, ts FROM message WHERE session_id = ? ORDER BY ts").param(r.id())
+                    .query((rs, n) -> new M(rs.getString(1), at(rs.getTimestamp(2)))).list();
             Instant firstIn = null;
-            for (Map<String, Object> m : ms) {
-                Instant t = ((Timestamp) m.get("TS")).toInstant();
-                if ("in".equals(m.get("DIRECTION")) && firstIn == null) firstIn = t;
-                if ("out".equals(m.get("DIRECTION")) && firstIn != null) { out.put(r.id(), Math.max(0, Duration.between(firstIn, t).getSeconds())); break; }
+            for (M m : ms) {
+                if ("in".equals(m.dir()) && firstIn == null) firstIn = m.ts();
+                if ("out".equals(m.dir()) && firstIn != null) { out.put(r.id(), Math.max(0, Duration.between(firstIn, m.ts()).getSeconds())); break; }
             }
         }
         return out;
@@ -107,24 +108,25 @@ public class StatsController {
     @GetMapping("/history")
     public List<Map<String, Object>> history(HttpServletRequest req) {
         Principal me = (Principal) req.getAttribute("principal");
-        List<Map<String, Object>> rows = jdbc.sql("SELECT s.id, s.client_name, s.started_at, s.ended_at, s.end_at, (SELECT n.body FROM note n WHERE n.session_id = s.id ORDER BY n.ts DESC LIMIT 1) AS note FROM session s WHERE s.advisor_id = ? AND s.state = 'ENDED' ORDER BY s.started_at DESC LIMIT 40")
-                .param(me.id()).query().listOfRows();
+        record H(String id, String client, Instant st, Instant en, String note) {}
+        List<H> rows = jdbc.sql("SELECT s.id, s.client_name, s.started_at, s.ended_at, s.end_at, (SELECT n.body FROM note n WHERE n.session_id = s.id ORDER BY n.ts DESC LIMIT 1) AS note FROM session_full s WHERE s.advisor_id = ? AND s.state = 'ENDED' ORDER BY s.started_at DESC LIMIT 40")
+                .param(me.id()).query((rs, n) -> new H(rs.getString(1), rs.getString(2), at(rs.getTimestamp(3)),
+                        rs.getTimestamp(4) != null ? at(rs.getTimestamp(4)) : at(rs.getTimestamp(5)), rs.getString(6))).list();
         Map<String, Map<String, Object>> byClient = new LinkedHashMap<>();
-        Set<String> seen = new java.util.HashSet<>();
-        for (Map<String, Object> r : rows) {
-            String name = (String) r.get("CLIENT_NAME");
-            Instant st = at(r.get("STARTED_AT")), en = at(r.get("ENDED_AT"));
-            if (en == null) en = at(r.get("END_AT"));
-            List<Map<String, Object>> msgs = jdbc.sql("SELECT direction, body, ts FROM message WHERE session_id = ? ORDER BY ts LIMIT 300").param(r.get("ID")).query().listOfRows().stream().map((m) -> {
-                Map<String, Object> x = new LinkedHashMap<>();
-                x.put("dir", m.get("DIRECTION")); x.put("text", m.get("BODY")); x.put("ts", ((Timestamp) m.get("TS")).toInstant().toString());
-                return x;
-            }).toList();
+        for (H r : rows) {
+            String name = r.client();
+            Instant st = r.st(), en = r.en();
+            List<Map<String, Object>> msgs = jdbc.sql("SELECT direction, body, ts FROM message WHERE session_id = ? ORDER BY ts LIMIT 300").param(r.id())
+                    .query((rs, n) -> {
+                        Map<String, Object> x = new LinkedHashMap<>();
+                        x.put("dir", rs.getString(1)); x.put("text", rs.getString(2)); x.put("ts", at(rs.getTimestamp(3)).toString());
+                        return x;
+                    }).list();
             Map<String, Object> sess = new LinkedHashMap<>();
-            sess.put("id", r.get("ID"));
+            sess.put("id", r.id());
             sess.put("startedAt", st == null ? null : st.toString());
             sess.put("durSec", st == null || en == null ? 0 : Math.max(0, Duration.between(st, en).getSeconds()));
-            sess.put("note", r.get("NOTE") == null ? "" : r.get("NOTE"));
+            sess.put("note", r.note() == null ? "" : r.note());
             sess.put("messages", msgs);
             Map<String, Object> c = byClient.computeIfAbsent(name.toLowerCase(), (k) -> {
                 Map<String, Object> m = new LinkedHashMap<>();

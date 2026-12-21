@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { QUICKS, SECS, STAGES } from '../ai/coach';
-import { saveFile } from '../ai/clientfile';
 import type { ClientFile } from '../ai/clientfile';
 import type { useCoach, useStudio } from '../ai/useAssist';
 import type { Sess } from '../state/types';
@@ -140,7 +139,7 @@ export function FileTab({ s, advisorId, file, setFile }: { s: Sess; advisorId: s
   const [rn, setRn] = useState('');
   const [rr, setRr] = useState('Cousin');
   const [ra, setRa] = useState('');
-  const upd = (f: ClientFile) => { setFile(f); saveFile(advisorId, s.clientName, f); };
+  const upd = (f: ClientFile) => setFile(f);
   const real = s.messages.filter((m) => m.dir !== 'sys').length;
   return (
     <div className="dscroll tabpane">

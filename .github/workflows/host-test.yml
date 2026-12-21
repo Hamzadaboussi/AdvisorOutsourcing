@@ -33,6 +33,7 @@ jobs:
       NGROK_DOMAIN: ${{ secrets.NGROK_DOMAIN }}
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
       MCP_SECRET_IN: ${{ secrets.MCP_SECRET }}
+      DATABASE_URL_IN: ${{ secrets.DATABASE_URL }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -44,6 +45,21 @@ jobs:
           # whatever you typed as MCP_SECRET (spaces, symbols) is turned into a clean, stable URL token
           if [ -n "$MCP_SECRET_IN" ]; then T=$(printf '%s' "$MCP_SECRET_IN" | sha256sum | cut -c1-32); else T=$(openssl rand -hex 16); fi
           echo "MCP_SECRET=$T" >> "$GITHUB_ENV"
+          # a permanent database: secret DATABASE_URL = the postgresql://user:password@host/dbname?sslmode=require string your host gives you.
+          # Without it the platform uses a memory database that is lost when the run ends.
+          if [ -n "$DATABASE_URL_IN" ]; then
+            python3 - <<'PY' >> "$GITHUB_ENV"
+          import os, urllib.parse as u
+          p = u.urlparse(os.environ["DATABASE_URL_IN"].strip())
+          q = ("?" + p.query) if p.query else "?sslmode=require"
+          print(f"DB_URL=jdbc:postgresql://{p.hostname}:{p.port or 5432}{p.path}{q}")
+          print(f"DB_USER={u.unquote(p.username or '')}")
+          print(f"DB_PASSWORD={u.unquote(p.password or '')}")
+          PY
+            echo "::notice::Using the permanent database from the DATABASE_URL secret"
+          else
+            echo "::warning::No DATABASE_URL secret: data lives in memory and is lost when this run ends"
+          fi
           if [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ]; then
             npm i -g @anthropic-ai/claude-code
             echo "BRAIN=claude-cli" >> "$GITHUB_ENV"
