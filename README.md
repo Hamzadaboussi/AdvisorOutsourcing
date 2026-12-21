@@ -134,7 +134,9 @@ The advisor app has the coach bar, the Coach tab and the AI studio. They send th
 
 ## Dashboard and history
 
-`GET /me/stats` (minutes and average first reply for the last 7 days, sessions today, returning-client rate) and `GET /me/history` (finished sessions per client, with the note and the transcript) feed the dashboard and the History list. Targets (1,800 min a week, 60 s reply, 257 min a day, 35% returning) are constants in `advisor-app/src/ui/Dashboard.tsx`.
+`GET /me/stats` (minutes and average first reply for 7 days, requests and accepted today, conversion rate = chats that were extended or got a repeat session with the same client in 30 days) and `GET /me/history` (finished sessions per client: date, duration, mood, note and marketplace; **no conversation is returned**) feed the dashboard and the History list. `GET/PUT /me/prefs` keeps each advisor's own AI settings (prompts, typing speed, coach re-read delay, coach sections). `GET/PUT /me/client-file` also carries birth date, time and place. The WS command `alert_supervisor` raises a `supervisor_alert` event for admins. Targets (1,800 min a week, 60 s reply, 257 min a day, 35% conversion) are constants in `advisor-app/src/ui/Dashboard.tsx`.
+
+The platform is called **Psychotherapy**; the advisor app has its own mark and an Adobe-style sign-in (access key, show/hide, keep me signed in, demo accounts). Left out on purpose: old-client pings (need page, driver and adapter work) and the simulated duel, which lives in the mock panel on :4000.
 
 ## Storage
 

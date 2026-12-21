@@ -11,8 +11,10 @@ export const mmss = (ms: number): string => {
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 };
 
-export function Av({ name, size }: { name: string; size: number }) {
-  return <span className="av" style={{ width: size, height: size, fontSize: Math.round(size * 0.38), background: colOf(name) }}>{initials(name)}</span>;
+export function Av({ name, size, mk }: { name: string; size: number; mk?: string }) {
+  const av = <span className="av" style={{ width: size, height: size, fontSize: Math.round(size * 0.38), background: colOf(name) }}>{initials(name)}</span>;
+  if (!mk) return av;
+  return <span className="avwrap" title={`From ${mk}`}>{av}<i className="mk" aria-label={`From ${mk}`}>{mk.charAt(0).toUpperCase()}</i></span>;
 }
 
 export const Ticks = ({ st }: { st: 'sending' | 'sent' | 'bad' }) => st === 'sending' ? (

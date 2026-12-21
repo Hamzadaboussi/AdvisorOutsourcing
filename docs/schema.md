@@ -39,3 +39,10 @@ erDiagram
 - A client is identified by name within an account. Two different people with the same name are one client until the marketplace exposes a real id.
 - The client-file endpoints look a client up by name across accounts and take the oldest match.
 - Message `status` and session `over_reason` are not yet `CHECK`-constrained; the code sets a fixed list, and a constraint can be added once that list stops changing.
+
+## V2 (`V2__market_and_birth.sql`)
+
+- `account.label` of `acc-1` is set to `Nebula`; the label is the marketplace badge shown on every request and chat.
+- `client_file.birth_date`, `birth_time`, `birth_place`: optional birth data kept per advisor and client.
+- `advisor_pref(advisor_id PK, body, updated_at)`: each advisor's own AI settings as JSON (prompts, speed, coach sections).
+- History no longer returns conversations: it lists sessions with date, duration, mood and note only.

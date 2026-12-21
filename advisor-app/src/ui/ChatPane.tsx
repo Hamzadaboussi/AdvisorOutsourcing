@@ -15,6 +15,7 @@ import { histDate } from './History';
 import { useCoach, useStudio } from '../ai/useAssist';
 
 const RT = 60, NUDGE_MS = 30_000;
+const SENSITIVE = /(kill myself|end my life|suicid|want to die|wanna die|don'?t want to (live|be here)|hurt myself|self.?harm|no reason to live|can'?t go on|cant go on|hopeless)/i;
 const SMILE = <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="9" /><path d="M8.5 14.5c.9 1.2 2.1 1.8 3.5 1.8s2.6-.6 3.5-1.8M9 9.8v.1M15 9.8v.1" /></svg>;
 
 function Bubble({ m, tail }: { m: Msg; tail: boolean }) {
@@ -50,6 +51,8 @@ export function ChatPane({ st, s, actions, draft, setDraft, ai, onBack, duel, pa
   const [emo, setEmo] = useState(false);
   const [emoTab, setEmoTab] = useState('Suggested');
   const [queue, setQueue] = useState(0);
+  const [noteMood, setNoteMood] = useState('');
+  const [flagOff, setFlagOff] = useState<string | null>(null);
   const stopRef = useRef({ stopped: false });
   const taRef = useRef<HTMLTextAreaElement>(null);
   const msgsRef = useRef<HTMLDivElement>(null);
@@ -119,7 +122,7 @@ export function ChatPane({ st, s, actions, draft, setDraft, ai, onBack, duel, pa
     setEnding(false);
     if (!closed && sendClosing && closing.trim()) await actions.send(s.id, closing.trim());
     if (!closed) await actions.hangUp(s.id);
-    if (note.trim()) await actions.saveNote(s.id, note.trim(), '');
+    if (note.trim()) await actions.saveNote(s.id, note.trim(), noteMood);
   };
   // a session the client or the clock closed asks for its note after a moment, like the prototype
   useEffect(() => {
@@ -130,11 +133,13 @@ export function ChatPane({ st, s, actions, draft, setDraft, ai, onBack, duel, pa
 
   const thread = s.messages.filter((m) => m.dir !== 'sys');
   const items = s.messages;
-  const pres = s.typing ? { k: 'ty', t: 'typing…' } : closed ? { k: 'off', t: 'Session closed' } : { k: 'on', t: 'In session' };
 
   const lastReal = [...s.messages].reverse().find((m) => m.dir !== 'sys');
   const waitingSince = !closed && lastReal?.dir === 'in' ? Date.parse(lastReal.ts) : 0;
   const waitMs = waitingSince ? Math.max(0, now - waitingSince) : 0;
+  const pres = closed ? { k: 'off', t: s.state === 'OVER' ? 'Client left, note needed' : 'Session closed' } : s.typing ? { k: 'ty', t: 'Typing…' } : waitingSince ? { k: 'wait', t: `Waiting for you ${mmss(waitMs)}` } : { k: 'on', t: 'In session · your turn is done' };
+  const lastIn = [...s.messages].reverse().find((m) => m.dir === 'in');
+  const flagged = !closed && lastIn && SENSITIVE.test(lastIn.text) && flagOff !== lastIn.id ? lastIn : null;
   const lvl = !waitingSince ? 'ok' : waitMs > RT * 1000 ? 'late' : waitMs > RT * 700 ? 'soon' : 'ok';
   const youTyping = !!draft.trim();
   const quietMs = lastReal?.dir === 'out' && !closed ? now - Date.parse(lastReal.ts) : 0;
@@ -160,8 +165,8 @@ export function ChatPane({ st, s, actions, draft, setDraft, ai, onBack, duel, pa
       <header className="ph">
         <button className="back" onClick={onBack} aria-label="Back to chats">‹</button>
         <button className="idbtn" onClick={() => open('file')} aria-label={`Open client file for ${s.clientName}`}>
-          <Av name={s.clientName} size={40} />
-          <span className="who"><strong>{s.clientName}</strong><span className={`sub${s.typing ? ' ty' : ''}`}>{pres.t}</span></span>
+          <Av name={s.clientName} size={40} mk={s.market} />
+          <span className="who"><strong>{s.clientName}</strong><span className={`stchip ${pres.k}`}><i />{pres.t}</span></span>
         </button>
         <span className="grow" />
         {duel && <button className="btn" onClick={duel.toggle}>{duel.on ? 'Single chat' : 'Side by side'}</button>}
@@ -174,11 +179,17 @@ export function ChatPane({ st, s, actions, draft, setDraft, ai, onBack, duel, pa
         {file.rel.length > 3 && <button className="cx plain" onClick={() => open('file')}>+{file.rel.length - 3} more</button>}
         <button className="cx file" onClick={() => open('file')}>Client file</button></div>
 
+      {flagged && (
+        <div className="crisis" role="alert"><strong>Sensitive message</strong>
+          <span>Do not predict. Acknowledge, check they are safe, and point to real support. Tell your supervisor.</span>
+          <div className="row"><button className="btn accent" onClick={() => void actions.alertSupervisor(s.id, flagged.text)}>Alert supervisor</button><button className="btn" onClick={() => setFlagOff(flagged.id)}>Dismiss</button></div></div>
+      )}
+
       {lastPast && (
         <div className="pastbar">
           <button className="pastsum" aria-expanded={pastOpen} onClick={() => setPastOpen(!pastOpen)}><b>Last session</b><span className="pm1">{histDate(lastPast.startedAt)}</span><span className="pm2">{lastPast.note || 'No note'}</span><i>{pastOpen ? '▴' : '▾'}</i></button>
           {pastOpen && <div className="pastlist">{past!.sessions.map((y) => <div className="pastrow" key={y.id}><b>{histDate(y.startedAt)} · {mmss(y.durSec * 1000)}</b><span>{y.note || 'No note'}</span></div>)}
-            {openHist && <button className="btn" onClick={openHist}>Read the old chats</button>}</div>}
+</div>}
         </div>
       )}
 
@@ -251,6 +262,7 @@ export function ChatPane({ st, s, actions, draft, setDraft, ai, onBack, duel, pa
                 <label className="chk"><input type="checkbox" checked={sendClosing} onChange={(e) => setSendClosing(e.target.checked)} /> Send it before ending</label></>}
               <label htmlFor="endnote">Private session note, saved to history</label>
               <textarea id="endnote" rows={3} value={note} onChange={(e) => setNote(e.target.value)} />
+              <div className="moods" role="group" aria-label="How did the client leave?">{['Relieved', 'Hopeful', 'Unsure', 'Worried', 'Upset'].map((m) => <button key={m} type="button" className={`mchip${noteMood === m ? ' on' : ''}`} aria-pressed={noteMood === m} onClick={() => setNoteMood(noteMood === m ? '' : m)}>{m}</button>)}</div>
             </div>
             <div className="btns">
               <button className="btn accent big" onClick={() => void finish()}>{closed ? 'Save note and finish' : 'End session'}</button>

@@ -13,16 +13,19 @@ import { Login } from './ui/Login';
 import { PresenceBar } from './ui/PresenceBar';
 import { RequestAlert } from './ui/RequestAlert';
 import { Toasts } from './ui/Toasts';
+import { Brand } from './ui/Brand';
+import { AiSettings } from './ui/AiSettings';
+import { setPrefs } from './ai/prefs';
 
 // served by the backend in a hosted setup (same origin, so no CORS and no mixed content); the dev server points at localhost
 const BASE = (import.meta.env.VITE_BACKEND as string | undefined) ?? (import.meta.env.DEV ? 'http://localhost:8080' : location.origin);
 const ai = new ScriptedProvider();
 
 export function App() {
-  const [token, setToken] = useState<string | null>(() => new URLSearchParams(location.search).get('token') ?? sessionStorage.getItem('advisor_token'));
+  const [token, setToken] = useState<string | null>(() => new URLSearchParams(location.search).get('token') ?? sessionStorage.getItem('advisor_token') ?? localStorage.getItem('advisor_token'));
   const [error, setError] = useState<string | undefined>();
-  if (!token) return <Login error={error} onLogin={(t) => { sessionStorage.setItem('advisor_token', t); setToken(t); }} />;
-  return <Workspace token={token} onFail={(m) => { sessionStorage.removeItem('advisor_token'); setError(m); setToken(null); }} />;
+  if (!token) return <Login error={error} onLogin={(t, keep) => { (keep ? localStorage : sessionStorage).setItem('advisor_token', t); setToken(t); }} />;
+  return <Workspace token={token} onFail={(m) => { sessionStorage.removeItem('advisor_token'); localStorage.removeItem('advisor_token'); setError(m); setToken(null); }} />;
 }
 
 function Workspace({ token, onFail }: { token: string; onFail: (m: string) => void }) {
@@ -36,6 +39,7 @@ function Workspace({ token, onFail }: { token: string; onFail: (m: string) => vo
   useEffect(() => {
     if (started.current) return;
     started.current = true;
+    backend.prefs().then(setPrefs).catch(() => {});
     backend.start().catch(() => onFail('Could not sign in. Check the token and that the platform is running.'));
     return () => backend.stop();
   }, [backend, onFail]);
@@ -46,6 +50,7 @@ function Workspace({ token, onFail }: { token: string; onFail: (m: string) => vo
   const [stats, setStats] = useState<Stats | null>(null);
   const [history, setHistory] = useState<HistClient[]>([]);
   const [q, setQ] = useState('');
+  const [aiSet, setAiSet] = useState(false);
   const [panel, setPanel] = useState<'queue' | 'chat'>('queue');
   const liveList = ranked(st).filter((x) => x.state === 'ACTIVE');
   const ended = Object.values(st.sessions).filter((x) => x.state === 'ENDED').length;
@@ -82,7 +87,7 @@ function Workspace({ token, onFail }: { token: string; onFail: (m: string) => vo
   const live = liveList.length;
   const conn = st.channel;
   const waiting = st.offers.length;
-  useEffect(() => { document.title = `${st.presence} · Advisor desk`; }, [st.presence]);
+  useEffect(() => { document.title = `${st.presence} · Psychotherapy Advisor desk`; }, [st.presence]);
 
   return (
     <div id="app" data-panel={panel} data-pres={st.presence.toLowerCase()}>
@@ -90,9 +95,14 @@ function Workspace({ token, onFail }: { token: string; onFail: (m: string) => vo
       <aside id="side" aria-label="Chats">
         <div className="sh">
           <PresenceBar st={st} actions={actions} />
-          <div className="r"><span className="brandname">Advisor desk</span><span className="grow" />
-            <button className="btn" onClick={() => { sessionStorage.removeItem('advisor_token'); location.reload(); }}>Sign out</button></div>
-          <div className="r"><span className={`pill ${conn}`} title="Connection to the marketplace"><i /><span>{conn}</span></span><span className="small muted">{st.me?.name ?? '…'} · {live} live</span></div>
+          <div className="r"><Brand /><span className="grow" />
+            <button className="btn sm" onClick={() => setAiSet(true)} title="AI settings">AI</button><button className="btn sm" onClick={() => { sessionStorage.removeItem('advisor_token'); localStorage.removeItem('advisor_token'); location.reload(); }}>Sign out</button></div>
+          <div className="stat" aria-label="Status">
+            <div><span>You</span><b className={`sd ${st.presence.toLowerCase()}`}><i />{{ ONLINE: 'Online, receiving requests', OFFLINE: 'Offline', BUSY: 'Busy, in session', PAUSED: 'Paused' }[st.presence] ?? st.presence}</b></div>
+            <div><span>Marketplace</span><b className={`sd mk-${conn.toLowerCase()}`} title="Connection to the marketplace"><i />{({ LIVE: 'Connected', RECOVERING: 'Reconnecting…', DOWN: 'Not connected' } as Record<string, string>)[conn.toUpperCase()] ?? conn}</b></div>
+            <div><span>Platform</span><b className={`sd lk-${st.link}`}><i />{st.link === 'live' ? 'Live' : st.link === 'connecting' ? 'Connecting…' : 'Lost, retrying'}</b></div>
+            <div><span>{st.me?.name ?? '…'}</span><b className="sd on"><i />{live} live{waiting > 0 ? ` · ${waiting} waiting` : ''}</b></div>
+          </div>
           <input className="search" type="search" placeholder="Search clients" aria-label="Search clients" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
         <ChatList st={st} select={pick} q={q} view={view} goDash={() => { setView({ type: 'dash' }); setPanel('chat'); }} history={history} stats={stats} openHist={(c) => { setView({ type: 'history', cid: c }); setPanel('chat'); }} />
@@ -113,6 +123,7 @@ function Workspace({ token, onFail }: { token: string; onFail: (m: string) => vo
         <button data-p="queue" onClick={() => setPanel('queue')}>Chats{waiting > 0 && <span className="badge">{waiting}</span>}</button>
         <button data-p="chat" onClick={() => setPanel('chat')}>Open view</button>
       </nav>
+      {aiSet && <AiSettings st={st} actions={actions} onClose={() => setAiSet(false)} />}
       <RequestAlert st={st} actions={actions} store={store} />
       <Toasts st={st} store={store} />
     </div>

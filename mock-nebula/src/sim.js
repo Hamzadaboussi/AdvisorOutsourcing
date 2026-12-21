@@ -139,7 +139,7 @@ export class Marketplace extends EventEmitter {
       return f.cid && this.rawAgent({ t: 'sent', cid: f.cid });
     }
     if (s.state !== 'active') return;
-    if (f.t === 'typing') { s.advisorTyping = !!f.on; return this.changed(); }
+    if (f.t === 'typing') { s.advisorTyping = !!f.on; s.advAt = this.now(); return this.changed(); }
     if (f.t === 'hangup') return this.end(s, 'advisor', 'advisor ended the chat');
   }
 
@@ -166,8 +166,7 @@ export class Marketplace extends EventEmitter {
     this.toAgent({ t: 'started', ext: s.ext, endAt: s.endAt });
     this.schedulePackEnd(s);
     // the client already asked the first question with the request: the rest follows
-    // an AI-played client says nothing more until the advisor writes first
-    if (s.ai) { /* wait */ }
+    if (s.ai) setTimeout(() => this.aiRespond(s, false), this.t(900)); // the brain writes the first lines itself
     else if (s.persona.opening.length > 1) this.playLines(s, s.persona.opening.slice(1).flat().map((x) => [x]), 400);
     this.changed();
   }
@@ -180,10 +179,7 @@ export class Marketplace extends EventEmitter {
   advisorSaid(s, text) {
     s.transcript.push({ from: 'advisor', text, ts: this.now() });
     s.burst.push(text);
-    // sometimes the client cuts in while the advisor is still sending
-    if (s.burst.length >= 2 && !s.replying && Math.random() < 0.2) {
-      this.playLines(s, [[pick(['wait', 'what do you mean', 'hmm', 'ok but'])]], 0);
-    }
+    s.advAt = this.now(); s.advisorWrote = true; // the client waits until the advisor has really finished
     clearTimeout(s.quiet);
     if (s.ai) { s.nudges = 0; s.quiet = setTimeout(() => this.aiRespond(s, false), this.t(2500 + Math.min(text.length, 240) * 25)); } // a person reads before answering
     else if (!s.manual) s.quiet = setTimeout(() => this.clientRespond(s), this.t(1500));
@@ -194,17 +190,19 @@ export class Marketplace extends EventEmitter {
 
   armNudge(s) {
     clearTimeout(s.nudge);
-    if (!s.ai || s.nudges >= 1) return;
-    s.nudge = setTimeout(() => this.aiRespond(s, true), this.t(120_000)); // only after two quiet minutes, and only once
+    if (!s.ai || s.nudges >= 2) return;
+    s.nudge = setTimeout(() => this.aiRespond(s, true), this.t(35_000));
   }
+
+  /** The advisor is typing, or wrote a moment ago: a person waits to hear the whole answer before replying. */
+  advisorBusy(s) { return !!s.advisorTyping || (s.advAt != null && this.now() - s.advAt < this.t(3500)); }
 
   /** The brain decides what the client writes next; if it fails, the scripted persona answers instead. */
   async aiRespond(s, silent) {
     if (s.state !== 'active') return;
-    const lastMsg = s.transcript[s.transcript.length - 1];
-    if (!silent && (!lastMsg || lastMsg.from !== 'advisor')) return; // never speak again before the advisor has answered (only a long silence can bring a single nudge)
-    if (s.replying || s.thinking) { s.quiet = setTimeout(() => this.aiRespond(s, silent), this.t(800)); return; }
+    if (s.replying || s.thinking || (!silent && this.advisorBusy(s))) { s.quiet = setTimeout(() => this.aiRespond(s, silent), this.t(700)); return; }
     s.thinking = true;
+    const askedAt = this.now();
     try {
       if (silent) s.nudges++;
       const v = this.view(s.ext);
@@ -221,8 +219,12 @@ export class Marketplace extends EventEmitter {
         const lines = hit ? pick(hit.lines) : (p.fallback?.length ? p.fallback[s.turn++ % p.fallback.length] : ['hmm']);
         ans = { lines, leave: false };
       }
-      s.burst = [];
       if (s.state !== 'active') return;
+      if (!silent && s.advAt != null && s.advAt > askedAt) { // the advisor wrote or started typing while the client was thinking: read it first
+        s.quiet = setTimeout(() => this.aiRespond(s, false), this.t(700));
+        return;
+      }
+      s.burst = [];
       if (ans.lines.length) await this.playLines(s, ans.lines.map((x) => [x]), 300);
       if (ans.leave) this.end(s, 'client', 'client left');
       else this.armNudge(s);
@@ -232,7 +234,7 @@ export class Marketplace extends EventEmitter {
   // -------------------------------------------------------------- script
 
   async clientRespond(s) {
-    if (s.state !== 'active' || s.replying) { if (s.state === 'active') s.quiet = setTimeout(() => this.clientRespond(s), this.t(800)); return; }
+    if (s.state !== 'active' || s.replying || this.advisorBusy(s)) { if (s.state === 'active') s.quiet = setTimeout(() => this.clientRespond(s), this.t(800)); return; }
     const said = s.burst.join(' ');
     s.burst = [];
     s.turn++;
@@ -263,8 +265,13 @@ export class Marketplace extends EventEmitter {
     s.replying = true;
     try {
       await sleep(this.t(firstDelayMs + rnd(1200, 3500))); // reading and thinking
+      const began = this.now();
       for (const [text] of lines) {
         if (s.state !== 'active') break;
+        if (s.ai || !s.manual) {
+          for (let i = 0; i < 40 && this.advisorBusy(s) && s.state === 'active'; i++) await sleep(this.t(500)); // never talk over the advisor
+          if (s.advAt != null && s.advAt > began && s.advisorWrote) { s.advisorWrote = false; break; } // they answered: the next turn reads it
+        }
         s.clientTyping = true;
         this.toAgent({ t: 'typing', ext: s.ext, on: true });
         this.changed();

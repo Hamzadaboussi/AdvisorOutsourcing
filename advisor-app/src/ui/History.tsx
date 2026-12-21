@@ -26,19 +26,17 @@ export function History({ h, advisorId, actions, onBack }: { h: HistClient; advi
     <article className={`pane${dock ? ' dock' : ''}`} style={{ ['--cc' as string]: colOf(h.client) }}>
       <header className="ph">
         <button className="back" onClick={onBack} aria-label="Back to chats">‹</button>
-        <Av name={h.client} size={40} />
+        <Av name={h.client} size={40} mk={h.market} />
         <div className="who"><strong>{h.client}</strong><span className="sub">{h.sessions.length} closed session{h.sessions.length > 1 ? 's' : ''}</span></div>
         <span className="grow" />
         <button className={`btn${dock ? ' ai' : ''}`} onClick={() => setDock(!dock)}>{dock ? 'Hide client file' : 'Client file'}</button>
       </header>
-      <div className="msgs">
-        {[...h.sessions].reverse().map((x) => (
-          <div key={x.id}>
-            <div className="sep">{histDate(x.startedAt)} · {mmss(x.durSec * 1000)} · {x.note || 'No note'}</div>
-            {x.messages.map((m, i) => {
-              const nx = x.messages[i + 1];
-              return <div key={i} className={`b ${m.dir === 'in' ? 'in' : 'out'}${!nx || nx.dir !== m.dir ? ' tail' : ''}`}><span className="tx">{m.text}</span><span className="mt">{hhmm(m.ts)}</span></div>;
-            })}
+      <div className="msgs hist">
+        <p className="small muted histnote">Conversations are not kept on screen once a session closes. Your notes and the client file stay.</p>
+        {[...h.sessions].map((x) => (
+          <div key={x.id} className="hcard">
+            <div className="hrow"><b>{histDate(x.startedAt)}{x.startedAt ? ` · ${hhmm(x.startedAt)}` : ''}</b><span className="mono">{mmss(x.durSec * 1000)}</span>{x.mood && <span className="mood">{x.mood}</span>}</div>
+            <p>{x.note || <span className="muted">No note</span>}</p>
           </div>
         ))}
       </div>

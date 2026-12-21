@@ -33,12 +33,12 @@ public class StatsController {
 
     private static Instant at(Object o) { return o == null ? null : ((Timestamp) o).toInstant(); }
 
-    private record Row(String id, String client, Instant started, Instant ended, Instant endAt, String state) {}
+    private record Row(String id, String client, Instant started, Instant ended, Instant endAt, String state, long packMs) {}
 
     private List<Row> rows(String advisor, Instant since) {
-        return jdbc.sql("SELECT id, client_name, started_at, ended_at, end_at, state FROM session_full WHERE advisor_id = ? AND started_at IS NOT NULL AND started_at >= ? ORDER BY started_at")
+        return jdbc.sql("SELECT id, client_name, started_at, ended_at, end_at, state, pack_ms FROM session_full WHERE advisor_id = ? AND started_at IS NOT NULL AND started_at >= ? ORDER BY started_at")
                 .params(advisor, Timestamp.from(since)).query((rs, n) -> new Row(rs.getString(1), rs.getString(2), at(rs.getTimestamp(3)),
-                        at(rs.getTimestamp(4)), at(rs.getTimestamp(5)), rs.getString(6))).list();
+                        at(rs.getTimestamp(4)), at(rs.getTimestamp(5)), rs.getString(6), rs.getLong(7))).list();
     }
 
     /** Seconds from the client's first message to the advisor's first answer; null when there was none. */
@@ -96,7 +96,21 @@ public class StatsController {
         month.forEach((r) -> perClient.merge(r.client().toLowerCase(), 1, Integer::sum));
         long returning = perClient.values().stream().filter((n) -> n > 1).count();
 
+        // conversion: of the chats of the last 30 days, how many led to a longer session (time bought) or a repeat session with the same client
+        long converted = 0;
+        for (int i = 0; i < month.size(); i++) {
+            Row r = month.get(i);
+            boolean longer = r.endAt() != null && r.started() != null && Duration.between(r.started(), r.endAt()).toMillis() > r.packMs() + 5000;
+            boolean repeat = false;
+            for (int j = i + 1; j < month.size(); j++) if (month.get(j).client().equalsIgnoreCase(r.client())) { repeat = true; break; }
+            if (longer || repeat) converted++;
+        }
+        long requestsToday = jdbc.sql("SELECT COUNT(*) FROM session WHERE offered_at >= ?").param(Timestamp.from(today.atStartOfDay(zone).toInstant())).query(Long.class).single();
+
         Map<String, Object> out = new LinkedHashMap<>();
+        out.put("requestsToday", requestsToday);
+        out.put("acceptedToday", todayN);
+        out.put("conversionPct", month.isEmpty() ? null : Math.round(100.0 * converted / month.size()));
         out.put("today", Map.of("sessions", todayN, "avgReplySec", todayReplies.isEmpty() ? (Object) "" : Math.round(todayReplies.stream().mapToLong(Long::longValue).average().orElse(0))));
         out.put("days", days);
         out.put("weekMinutes", Math.round(weekSecs / 60.0));
@@ -108,29 +122,28 @@ public class StatsController {
     @GetMapping("/history")
     public List<Map<String, Object>> history(HttpServletRequest req) {
         Principal me = (Principal) req.getAttribute("principal");
-        record H(String id, String client, Instant st, Instant en, String note) {}
-        List<H> rows = jdbc.sql("SELECT s.id, s.client_name, s.started_at, s.ended_at, s.end_at, (SELECT n.body FROM note n WHERE n.session_id = s.id ORDER BY n.ts DESC LIMIT 1) AS note FROM session_full s WHERE s.advisor_id = ? AND s.state = 'ENDED' ORDER BY s.started_at DESC LIMIT 40")
+        record H(String id, String client, Instant st, Instant en, String note, String mood, String market) {}
+        // only what the advisor wrote and the facts of each session: the conversations themselves are not shown after a session closes
+        List<H> rows = jdbc.sql("SELECT s.id, s.client_name, s.started_at, s.ended_at, s.end_at, "
+                        + "(SELECT n.body FROM note n WHERE n.session_id = s.id ORDER BY n.ts DESC LIMIT 1) AS note, "
+                        + "(SELECT n.mood FROM note n WHERE n.session_id = s.id ORDER BY n.ts DESC LIMIT 1) AS mood, "
+                        + "(SELECT a.label FROM account a WHERE a.id = s.account_id) AS market "
+                        + "FROM session_full s WHERE s.advisor_id = ? AND s.state = 'ENDED' ORDER BY s.started_at DESC LIMIT 60")
                 .param(me.id()).query((rs, n) -> new H(rs.getString(1), rs.getString(2), at(rs.getTimestamp(3)),
-                        rs.getTimestamp(4) != null ? at(rs.getTimestamp(4)) : at(rs.getTimestamp(5)), rs.getString(6))).list();
+                        rs.getTimestamp(4) != null ? at(rs.getTimestamp(4)) : at(rs.getTimestamp(5)), rs.getString(6), rs.getString(7), rs.getString(8))).list();
         Map<String, Map<String, Object>> byClient = new LinkedHashMap<>();
         for (H r : rows) {
             String name = r.client();
             Instant st = r.st(), en = r.en();
-            List<Map<String, Object>> msgs = jdbc.sql("SELECT direction, body, ts FROM message WHERE session_id = ? ORDER BY ts LIMIT 300").param(r.id())
-                    .query((rs, n) -> {
-                        Map<String, Object> x = new LinkedHashMap<>();
-                        x.put("dir", rs.getString(1)); x.put("text", rs.getString(2)); x.put("ts", at(rs.getTimestamp(3)).toString());
-                        return x;
-                    }).list();
             Map<String, Object> sess = new LinkedHashMap<>();
             sess.put("id", r.id());
             sess.put("startedAt", st == null ? null : st.toString());
             sess.put("durSec", st == null || en == null ? 0 : Math.max(0, Duration.between(st, en).getSeconds()));
             sess.put("note", r.note() == null ? "" : r.note());
-            sess.put("messages", msgs);
+            sess.put("mood", r.mood() == null ? "" : r.mood());
             Map<String, Object> c = byClient.computeIfAbsent(name.toLowerCase(), (k) -> {
                 Map<String, Object> m = new LinkedHashMap<>();
-                m.put("client", name); m.put("sessions", new ArrayList<Map<String, Object>>());
+                m.put("client", name); m.put("market", r.market() == null ? "" : r.market()); m.put("sessions", new ArrayList<Map<String, Object>>());
                 return m;
             });
             @SuppressWarnings("unchecked") List<Map<String, Object>> l = (List<Map<String, Object>>) c.get("sessions");

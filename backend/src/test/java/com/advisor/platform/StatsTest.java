@@ -58,7 +58,8 @@ class StatsTest {
         assertThat(lina).isNotNull();
         JsonNode s0 = lina.path("sessions").get(0);
         assertThat(s0.path("note").asText()).isEqualTo("asked about love");
-        assertThat(s0.path("messages")).hasSize(2);
+        assertThat(s0.has("messages")).as("closed conversations are not served in the history").isFalse();
+        assertThat(hist.get(0).path("market").asText()).isEqualTo("Nebula");
         assertThat(get("tok-karim", "/me/history").toString()).doesNotContain("Lina Stats");
     }
 
@@ -73,13 +74,23 @@ class StatsTest {
     void theClientFileIsStoredPerAdvisorAndNeverSeenByAnother() throws Exception {
         if (channel.health() != AdapterHealth.LIVE) channel.setChannel(AdapterHealth.LIVE);
         repo.clientId("acc-1", "Noor File");
-        put("tok-amira", "/me/clients/Noor%20File/file", "{\"note\":\"likes short answers\",\"facts\":[\"has a cousin\",\"moving in May\"],\"rel\":[{\"name\":\"Sam\",\"rel\":\"Cousin\",\"age\":31}]}");
+        put("tok-amira", "/me/clients/Noor%20File/file", "{\"note\":\"likes short answers\",\"facts\":[\"has a cousin\",\"moving in May\"],\"rel\":[{\"name\":\"Sam\",\"rel\":\"Cousin\",\"age\":31}],\"birth\":{\"date\":\"1990-03-14\",\"time\":\"06:40\",\"place\":\"Tunis\"}}");
         JsonNode f = get("tok-amira", "/me/clients/noor%20file/file");
+        assertThat(f.path("birth").path("place").asText()).isEqualTo("Tunis");
+        assertThat(f.path("birth").path("date").asText()).isEqualTo("1990-03-14");
+        assertThat(get("tok-karim", "/me/clients/Noor%20File/file").path("birth").path("place").asText()).isEmpty();
         assertThat(f.path("note").asText()).isEqualTo("likes short answers");
         assertThat(f.path("facts")).hasSize(2);
         assertThat(f.path("rel").get(0).path("age").asInt()).isEqualTo(31);
         assertThat(get("tok-karim", "/me/clients/Noor%20File/file").path("facts")).isEmpty();
         put("tok-amira", "/me/clients/Noor%20File/file", "{\"note\":\"\",\"facts\":[],\"rel\":[]}");
         assertThat(get("tok-amira", "/me/clients/Noor%20File/file").path("facts")).isEmpty();
+    }
+
+    @Test
+    void anAdvisorKeepsHerOwnPreferences() throws Exception {
+        put("tok-amira", "/me/prefs", "{\"prompts\":{\"style\":\"short\"},\"speed\":{\"adv\":90}}");
+        assertThat(get("tok-amira", "/me/prefs").path("prompts").path("style").asText()).isEqualTo("short");
+        assertThat(get("tok-karim", "/me/prefs").has("prompts")).isFalse();
     }
 }

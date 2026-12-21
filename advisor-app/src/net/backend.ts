@@ -47,11 +47,18 @@ export class Backend {
       body: JSON.stringify({ prompt }),
     });
     if (!r.ok) throw Object.assign(new Error('ai ' + r.status), { status: r.status });
+    aiCountToday(1);
     return ((await r.json()) as { text: string }).text;
   }
 
   stats(): Promise<Stats> { return this.rest('/me/stats'); }
   history(): Promise<HistClient[]> { return this.rest('/me/history'); }
+
+  prefs(): Promise<Prefs> { return this.rest('/me/prefs'); }
+  async savePrefs(p: Prefs): Promise<void> {
+    const r = await fetch(`${this.base}/me/prefs`, { method: 'PUT', headers: { authorization: 'Bearer ' + this.token, 'content-type': 'application/json' }, body: JSON.stringify(p) });
+    if (!r.ok) throw new Error('save ' + r.status);
+  }
 
   clientFile(name: string): Promise<ClientFile> { return this.rest(`/me/clients/${encodeURIComponent(name)}/file`); }
   async saveClientFile(name: string, f: ClientFile): Promise<void> {
@@ -153,10 +160,18 @@ export class Backend {
 
 import type { ClientFile } from '../ai/clientfile';
 
+/** How many AI answers this browser asked for today (shown on the dashboard). */
+export function aiCountToday(add: number): number {
+  const key = 'ai_count_' + new Date().toDateString();
+  try { const n = Number(sessionStorage.getItem(key) ?? 0) + add; if (add) sessionStorage.setItem(key, String(n)); return n; } catch { return 0; }
+}
+
 export interface Stats {
   today: { sessions: number; avgReplySec: number | '' };
   days: { d: string; min: number; replySec: number | null }[];
   weekMinutes: number; weekSessions: number; returningPct: number | null;
+  requestsToday: number; acceptedToday: number; conversionPct: number | null;
 }
-export interface HistSession { id: string; startedAt: string | null; durSec: number; note: string; messages: { dir: 'in' | 'out'; text: string; ts: string }[] }
-export interface HistClient { client: string; sessions: HistSession[] }
+export interface HistSession { id: string; startedAt: string | null; durSec: number; note: string; mood: string }
+export interface HistClient { client: string; market: string; sessions: HistSession[] }
+export interface Prefs { prompts?: Record<string, string>; speed?: { adv?: number; coach?: number }; sections?: { id: string; kind: string; title: string; prompt: string; on: boolean }[] }

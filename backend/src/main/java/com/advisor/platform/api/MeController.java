@@ -59,6 +59,7 @@ public class MeController {
                 Map<String, Object> m = new LinkedHashMap<>();
                 m.put("sessionId", s.id());
                 m.put("clientName", s.clientName());
+                m.put("market", sessions.market(s.accountId()));
                 m.put("state", s.state());
                 m.put("startedAt", String.valueOf(s.startedAt()));
                 m.put("endAt", String.valueOf(s.endAt()));
@@ -83,6 +84,7 @@ public class MeController {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("sessionId", s.id());
         m.put("clientName", s.clientName());
+        m.put("market", sessions.market(s.accountId()));
         m.put("clientHint", s.clientHint() == null ? "" : s.clientHint());
         m.put("offerExpiresAt", s.offerExpiresAt().toString());
         return m;

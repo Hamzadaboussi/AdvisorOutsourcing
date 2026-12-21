@@ -15,6 +15,13 @@ public class SessionRepo {
 
     public SessionRepo(JdbcClient jdbc) { this.jdbc = jdbc; }
 
+    private final java.util.concurrent.ConcurrentHashMap<String, String> markets = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** The marketplace a session came from, as the advisor knows it (Nebula, AstroTalk). */
+    public String market(String accountId) {
+        return markets.computeIfAbsent(accountId, (id) -> jdbc.sql("SELECT label FROM account WHERE id = ?").param(id).query(String.class).optional().orElse("Marketplace"));
+    }
+
     private static Instant ts(ResultSet rs, String c) throws SQLException {
         Timestamp t = rs.getTimestamp(c);
         return t == null ? null : t.toInstant();

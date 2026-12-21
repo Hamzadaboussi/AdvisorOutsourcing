@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Actions } from '../actions';
+import { aiCountToday } from '../net/backend';
 import type { Stats } from '../net/backend';
 import type { State } from '../state/types';
 import { mmss } from './avatar';
@@ -97,19 +98,22 @@ export function Dashboard({ st, actions, stats, name }: { st: State; actions: Ac
   const wm = stats?.weekMinutes ?? 0, pct = Math.min(100, Math.round((wm / WEEKT) * 100));
   const label = { OFFLINE: 'You are offline', ONLINE: 'You are online', BUSY: 'You are busy', PAUSED: 'You are paused' }[st.presence];
   const today = stats?.today;
+  const [ai, setAi] = useState<{ available: boolean; model: string } | null>(null);
+  useEffect(() => { void actions.backend.aiStatus().then(setAi).catch(() => setAi({ available: false, model: '' })); }, [actions]);
   return (
     <div className="dash anim" ref={ref}>
       <div className="dh"><div><h1>{greet}, {name}</h1><p>{new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</p></div></div>
       <div className={`dcard go${on ? ' on' : ''}`}><span className="dot" /><div className="grow"><strong>{label}</strong>
-        <div className="muted">{on ? 'New paid sessions arrive as full-screen alerts. Stay on any screen.' : 'Go online to start receiving requests.'}</div></div>
+        <div className="muted">{on ? 'New paid sessions arrive as full-screen alerts. Stay on any screen.' : 'Go online to start receiving requests.'}</div>
+        <div className={`small aistat ${ai?.available ? 'live' : 'script'}`}>{ai == null ? 'Checking AI…' : ai.available ? `AI live with Claude${ai.model ? ' · ' + ai.model : ''} · ${aiCountToday(0)} answers today` : 'AI: scripted fallback, Claude is not available right now'}</div></div>
         <button className={`btn ${on ? '' : 'brand big'}`} onClick={() => void actions.setPresence(on ? 'OFFLINE' : 'ONLINE')}>{on ? 'Go offline' : 'Go online'}</button></div>
       <div className="kpis">
         <div className="dcard kpi"><h3>Average response speed</h3><div className="v">{avg == null ? '–' : mss(avg)}</div>
           {avg != null && (avg <= RT ? <div className="st good">{OKI}{RT - avg} seconds under target</div> : <div className="st warn">{WARNI}{avg - RT} seconds over target</div>)}
           <div className="small muted">Last 7 days · target under 1:00</div></div>
-        <div className="dcard kpi"><h3>Returning clients</h3><div className="v"><span>{stats?.returningPct ?? '–'}</span><small>{stats?.returningPct != null ? '%' : ''}</small></div>
-          {stats?.returningPct != null && (stats.returningPct >= CONVT ? <div className="st good">{OKI}{stats.returningPct - CONVT} points above target</div> : <div className="st warn">{WARNI}{CONVT - stats.returningPct} points below target</div>)}
-          <div className="small muted">Clients who came back for another session, last 30 days · target {CONVT}%</div></div>
+        <div className="dcard kpi"><h3>Conversion rate</h3><div className="v"><span>{stats?.conversionPct ?? '–'}</span><small>{stats?.conversionPct != null ? '%' : ''}</small></div>
+          {stats?.conversionPct != null && (stats.conversionPct >= CONVT ? <div className="st good">{OKI}{stats.conversionPct - CONVT} points above target</div> : <div className="st warn">{WARNI}{CONVT - stats.conversionPct} points below target</div>)}
+          <div className="small muted">Chats that led to a repeat or longer session, last 30 days · target {CONVT}%</div></div>
         <div className="dcard kpi"><h3>Minutes worked, last 7 days</h3><div className="v"><span>{wm.toLocaleString()}</span><small> min</small></div>
           {wm >= WEEKT ? <div className="st good">{OKI}Target reached</div> : <div className="st warn">{WARNI}{(WEEKT - wm).toLocaleString()} min short of {WEEKT.toLocaleString()}</div>}
           <div className="small muted">{stats?.weekSessions ?? 0} sessions · {pct}% of target</div></div>
@@ -121,8 +125,8 @@ export function Dashboard({ st, actions, stats, name }: { st: State; actions: Ac
         <Chart kind="line" title="Average response speed by day" sub={`Last 7 days · lower is better · dashed line is the ${RT} s target`} days={days} />
       </div>
       <div className="today">
-        <div className="dcard"><h3>Sessions today</h3><div className="v">{today?.sessions ?? 0}</div></div>
-        <div className="dcard"><h3>Live now</h3><div className="v">{Object.values(st.sessions).filter((s) => s.state === 'ACTIVE').length}</div></div>
+        <div className="dcard"><h3>Requests today</h3><div className="v">{stats?.requestsToday ?? 0}</div></div>
+        <div className="dcard"><h3>Accepted today</h3><div className="v">{stats?.acceptedToday ?? 0}</div></div>
         <div className="dcard"><h3>Average first reply today</h3><div className="v">{today && today.avgReplySec !== '' ? mmss(today.avgReplySec * 1000) : 'none yet'}</div></div>
       </div>
       <p className="small muted" style={{ margin: 0 }}>Figures are computed from your finished sessions on the platform.</p>

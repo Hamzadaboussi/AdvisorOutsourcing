@@ -1,3 +1,4 @@
+import { advisorWpm } from './ai/prefs';
 import type { Backend } from './net/backend';
 import type { Store } from './state/store';
 
@@ -6,7 +7,7 @@ let uid = 0;
 const newId = () => `cm-${Date.now().toString(36)}-${(uid++).toString(36)}`;
 
 /** How long a fast human takes to type this: about 110 words per minute, with a floor and a ceiling. */
-export const typeMs = (text: string, wpm = 110): number => Math.min(5000, Math.max(500, (text.length / ((wpm * 5) / 60)) * 1000));
+export const typeMs = (text: string, wpm = advisorWpm()): number => Math.min(5000, Math.max(500, (text.length / ((wpm * 5) / 60)) * 1000));
 
 export class Actions {
   private typingOn = new Map<string, boolean>();
@@ -68,6 +69,12 @@ export class Actions {
   async saveNote(sessionId: string, text: string, mood: string) {
     const a = await this.backend.cmd({ cmd: 'save_note', sessionId, text, mood }).catch(() => null);
     if (a && !a.ok) this.store.dispatch({ type: 'toast', kind: 'bad', text: a.message ?? 'Could not save the note' });
+    return !!a?.ok;
+  }
+
+  async alertSupervisor(sessionId: string, reason: string) {
+    const a = await this.backend.cmd({ cmd: 'alert_supervisor', sessionId, reason }).catch(() => null);
+    this.store.dispatch({ type: 'toast', kind: a?.ok ? 'info' : 'bad', text: a?.ok ? 'Your supervisor has been alerted.' : 'Could not alert the supervisor. Call them directly.' });
     return !!a?.ok;
   }
 }

@@ -18,6 +18,7 @@ export interface Msg {
 export interface Sess {
   id: string;
   clientName: string;
+  market?: string;
   state: 'ACTIVE' | 'OVER' | 'ENDED';
   startedAt: string;
   endAt: string;
@@ -31,6 +32,7 @@ export interface Sess {
 export interface Offer {
   sessionId: string;
   clientName: string;
+  market?: string;
   clientHint: string;
   offerExpiresAt: string;
 }

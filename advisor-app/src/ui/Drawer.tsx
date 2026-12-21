@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { QUICKS, SECS, STAGES } from '../ai/coach';
+import { ageOf, signOf } from '../ai/clientfile';
 import type { ClientFile } from '../ai/clientfile';
 import type { useCoach, useStudio } from '../ai/useAssist';
 import type { Sess } from '../state/types';
@@ -17,7 +18,7 @@ export function Drawer({ s, advisorId, tab, setTab, coach, studio, file, setFile
   return (
     <aside className="drawer" aria-label={`Panel for ${s.clientName}`}>
       <header>
-        <Av name={s.clientName} size={34} />
+        <Av name={s.clientName} size={34} mk={s.market} />
         <div><strong>{s.clientName}</strong><span className="small muted">Only you see this panel · {mode === 'live' ? 'AI live with Claude' : mode === 'script' ? 'AI: scripted fallback' : 'AI connecting…'}</span></div>
         <button className="x" onClick={onClose} aria-label="Close panel">×</button>
       </header>
@@ -141,9 +142,20 @@ export function FileTab({ s, advisorId, file, setFile }: { s: Sess; advisorId: s
   const [ra, setRa] = useState('');
   const upd = (f: ClientFile) => setFile(f);
   const real = s.messages.filter((m) => m.dir !== 'sys').length;
+  const age = ageOf(file.birth?.date ?? ''), sign = signOf(file.birth?.date ?? '');
   return (
     <div className="dscroll tabpane">
-      <div className="fhead"><Av name={s.clientName} size={64} /><div><strong className="fn">{s.clientName}</strong><div className="small muted">{real} messages in this session</div></div></div>
+      <div className="fhead"><Av name={s.clientName} size={64} mk={s.market} /><div><strong className="fn">{s.clientName}</strong>
+        <div>{age != null ? `${age} years · ` : ''}{sign || 'Birth date not added yet'}</div>
+        <div className="small muted">{s.market ? `${s.market} · ` : ''}{real} messages in this session</div></div></div>
+      <section className="fs"><h4>Birth data</h4>
+        <div className="birth">
+          <label>Date<input type="date" value={file.birth?.date ?? ''} onChange={(e) => upd({ ...file, birth: { ...file.birth, date: e.target.value } })} /></label>
+          <label>Time<input type="time" value={file.birth?.time ?? ''} onChange={(e) => upd({ ...file, birth: { ...file.birth, time: e.target.value } })} /></label>
+          <label>Place<input placeholder="City" value={file.birth?.place ?? ''} onChange={(e) => upd({ ...file, birth: { ...file.birth, place: e.target.value } })} /></label>
+        </div>
+        {(file.birth?.date) && <button className="btn" onClick={() => { try { void navigator.clipboard.writeText(`${s.clientName} · ${file.birth.date}${file.birth.time ? ' · ' + file.birth.time : ''}${file.birth.place ? ' · ' + file.birth.place : ''}`); } catch { /* clipboard not allowed */ } }}>Copy birth data</button>}
+      </section>
       <section className="fs"><h4>People in their life</h4>
         {file.rel.length ? file.rel.map((r, i) => (
           <div className="pcard" key={i}><div><strong>{r.name}</strong><div className="muted small">{r.rel}{r.age ? ` · ${r.age} years` : ''}</div></div>

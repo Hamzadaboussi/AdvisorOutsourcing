@@ -21,7 +21,7 @@ export function ChatList({ st, select, q, view, goDash, history, openHist, stats
     return (
       <button key={s.id} className={`li cl${st.selected === s.id && view.type === 'session' ? ' on' : ''}`} style={{ ['--cc' as string]: colOf(s.clientName) }} onClick={() => select(s.id)}>
         {i !== null && <span className={`rk${i === 0 && waitingSince ? ' first' : ''}`}>{i + 1}</span>}
-        <Av name={s.clientName} size={46} />
+        <Av name={s.clientName} size={46} mk={s.market} />
         <div className="body">
           <div className="r1"><strong>{s.clientName}</strong><span className="time">{last ? hhmm(last.ts) : ''}</span></div>
           <div className="r2"><span className={`sn${s.typing ? ' ty' : ''}`}>{s.typing ? <>typing<span className="tdots"><i /><i /><i /></span></> : last ? (last.dir === 'out' ? 'You: ' : '') + last.text : ''}</span></div>
@@ -37,7 +37,7 @@ export function ChatList({ st, select, q, view, goDash, history, openHist, stats
       {offers.length > 0 && <div className="lab"><span>Waiting for you</span><span>{offers.length}</span></div>}
       {offers.map((o) => (
         <div className="inc" key={o.sessionId}>
-          <div className="ring" style={{ ['--p' as string]: Math.max(0, ((Date.parse(o.offerExpiresAt) - now) / 45000) * 100) }}><Av name={o.clientName} size={46} /></div>
+          <div className="ring" style={{ ['--p' as string]: Math.max(0, ((Date.parse(o.offerExpiresAt) - now) / 45000) * 100) }}><Av name={o.clientName} size={46} mk={o.market} /></div>
           <div className="body"><div className="r1"><strong>{o.clientName}</strong></div><p className="q">New paid session · accept in <span className="mono">{mmss(Date.parse(o.offerExpiresAt) - now)}</span></p></div>
         </div>
       ))}
@@ -51,7 +51,7 @@ export function ChatList({ st, select, q, view, goDash, history, openHist, stats
         const last = h.sessions[0];
         return (
           <button key={h.client} className={`li${view.type === 'history' && view.cid === h.client ? ' on' : ''}`} style={{ paddingLeft: 14 }} onClick={() => openHist(h.client)}>
-            <Av name={h.client} size={46} />
+            <Av name={h.client} size={46} mk={h.market} />
             <div className="body"><div className="r1"><strong>{h.client}</strong><span className="time">{histDate(last.startedAt)}</span></div>
               <div className="r2"><span className="sn">{h.sessions.length} session{h.sessions.length > 1 ? 's' : ''} · {last.note || 'No note'}</span></div></div>
           </button>

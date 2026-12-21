@@ -19,7 +19,7 @@ const sys = (text: string, ts: string): Msg => ({ id: 'sys-' + ts + text, dir: '
 
 function newSess(p: any): Sess {
   return {
-    id: p.sessionId, clientName: p.clientName ?? 'Client', state: p.state ?? 'ACTIVE',
+    id: p.sessionId, clientName: p.clientName ?? 'Client', market: p.market, state: p.state ?? 'ACTIVE',
     startedAt: p.startedAt, endAt: p.endAt, packMs: p.packMs ?? 300000, overReason: p.overReason ?? null,
     typing: false, warned: 0,
     messages: (p.backlog ?? p.messages ?? []).map((m: any): Msg => ({
@@ -98,7 +98,7 @@ export function applyEvent(s: State, ev: any): State {
       return { ...s, channel: ev.state };
     case 'request_offered': {
       if (s.passed.includes(ev.sessionId) || s.offers.some((o) => o.sessionId === ev.sessionId)) return s;
-      const o: Offer = { sessionId: ev.sessionId, clientName: ev.clientName, clientHint: ev.clientHint, offerExpiresAt: ev.offerExpiresAt };
+      const o: Offer = { sessionId: ev.sessionId, clientName: ev.clientName, market: ev.market, clientHint: ev.clientHint, offerExpiresAt: ev.offerExpiresAt };
       return { ...s, offers: [...s.offers, o] };
     }
     case 'request_taken':

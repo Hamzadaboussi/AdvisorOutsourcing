@@ -471,3 +471,63 @@ html,body,#root{height:100%}
 .empty{padding:16px;color:var(--muted);text-align:center}
 .pill.live-ok i{background:var(--brand)}
 .hint{margin:0;padding:4px 14px 10px;color:var(--muted);font-size:12px}
+
+/* birth data, history cards */
+.birth{display:grid;grid-template-columns:1fr 1fr;gap:8px}.birth label{display:grid;gap:3px;font-size:12px;color:var(--muted)}.birth label:last-child{grid-column:1/-1}
+.birth input{border:1px solid var(--rule);background:var(--bg);border-radius:10px;padding:7px 10px;color:var(--ink)}
+.msgs.hist{gap:10px;padding:16px 5%}.histnote{margin:0 0 4px}
+.hcard{background:var(--side);border:1px solid var(--rule);border-radius:14px;padding:12px 14px;display:grid;gap:4px}.hcard p{margin:0}
+.hrow{display:flex;align-items:center;gap:10px}.hrow .mono{color:var(--muted)}
+.mood{margin-left:auto;font-size:12px;font-weight:600;border-radius:99px;padding:2px 10px;background:var(--ai-wash);color:var(--ai)}
+
+/* status chip in the chat header, sensitive banner, mood chips */
+.stchip{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;border-radius:99px;padding:2px 9px;background:var(--bg);color:var(--muted);width:fit-content}
+.stchip i{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.stchip.on{color:var(--good)}.stchip.on i{background:var(--good)}
+.stchip.ty{color:var(--brand)}.stchip.ty i{background:var(--brand);animation:presp 1.2s infinite}
+.stchip.wait{color:#fff;background:var(--accent)}.stchip.wait i{background:#fff;animation:presp 1.2s infinite}
+.stchip.off{color:var(--muted)}
+.crisis{margin:8px 12px 0;padding:10px 12px;border:1px solid var(--accent);border-radius:12px;background:color-mix(in srgb,var(--accent) 10%,var(--side));font-size:13px;display:grid;gap:6px}
+.moods{display:flex;gap:6px;flex-wrap:wrap}.mchip{border:1px solid var(--rule);background:var(--side);border-radius:99px;padding:5px 12px;font-weight:600;font-size:13px;cursor:pointer}
+.mchip.on{background:var(--ai-wash);color:var(--ai);border-color:var(--ai)}
+.aistat{display:flex;align-items:center;gap:6px;margin-top:4px;color:var(--muted)}
+.aistat.live{color:var(--ai)}
+
+/* AI settings */
+.pmbg{position:fixed;inset:0;background:rgba(10,20,25,.55);display:grid;place-items:center;z-index:60;padding:16px}
+.pm{background:var(--side);border-radius:18px;width:min(760px,100%);max-height:92vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,.35)}
+.pmh{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid var(--rule)}.pmh h3{margin:0}
+.pm>p{margin:8px 18px 0}.pms{overflow:auto;padding:10px 18px;display:grid;gap:12px}
+.pmf{display:grid;gap:4px}.pmf span{font-size:12px;color:var(--muted)}
+.pm textarea,.pm input[type=number],.pm input:not([type]){border:1px solid var(--rule);background:var(--bg);border-radius:10px;padding:8px 10px;color:var(--ink);width:100%}
+.pmrow{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.pmrow label{display:grid;gap:4px;font-size:13px}.pmrow input[type=number]{width:110px}
+.pmsec{display:grid;gap:6px;border:1px solid var(--rule);border-radius:12px;padding:10px}
+.pmf2{display:flex;gap:8px;align-items:center;padding:12px 18px;border-top:1px solid var(--rule)}
+
+/* brand */
+.brand{display:inline-flex;align-items:center;gap:10px}.brand .bt{display:grid;line-height:1.1}.brand b{font-size:17px;letter-spacing:-.01em}.brand small{font-size:11px;color:var(--muted);font-weight:600;letter-spacing:.06em;text-transform:uppercase}
+.mark{flex:none}
+/* status block */
+.stat{display:grid;gap:5px;border:1px solid var(--rule);border-radius:12px;padding:8px 10px;background:var(--bg)}
+.stat>div{display:flex;justify-content:space-between;gap:8px;font-size:12px;align-items:center}.stat span{color:var(--muted)}
+.sd{display:inline-flex;align-items:center;gap:6px;font-weight:600}.sd i{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.sd.online i,.sd.mk-live i,.sd.lk-live i,.sd.on i{background:var(--good)}.sd.busy i{background:var(--brand)}
+.sd.paused i,.sd.mk-recovering i,.sd.lk-connecting i{background:var(--warn)}.sd.mk-down i,.sd.lk-lost i,.sd.lk-down i{background:var(--accent)}
+.sd.mk-down,.sd.lk-lost{color:var(--accent)}
+/* Adobe-style sign in */
+.adobe{min-height:100vh;display:grid;place-items:center;background:var(--bg);padding:24px}
+.acard{width:min(440px,100%);background:var(--side);border:1px solid var(--rule);border-radius:16px;padding:40px 40px 28px;box-shadow:0 2px 16px rgba(0,0,0,.06);display:grid;gap:6px}
+.acard h1{margin:22px 0 0;font-size:30px;font-weight:700}.asub{margin:0 0 14px;color:var(--muted)}
+.acard form{display:grid;gap:8px}.acard label{font-size:13px;font-weight:600}
+.afield{position:relative}.afield input{width:100%;height:44px;border:1.5px solid var(--rule);background:var(--side);color:var(--ink);border-radius:8px;padding:0 64px 0 12px;font-size:15px}
+.afield input:hover{border-color:var(--muted)}.afield input:focus{outline:2px solid var(--ai);outline-offset:1px;border-color:var(--ai)}
+.aeye{position:absolute;right:6px;top:6px;height:32px;border:0;background:none;color:var(--ai);font-weight:600;cursor:pointer;padding:0 8px}
+.aerr{margin:0;color:var(--accent);font-size:13px}.akeep{display:flex;align-items:center;gap:8px;font-weight:500!important;margin:6px 0 10px}
+.acont{height:44px;border:0;border-radius:99px;background:var(--ai);color:#fff;font-size:16px;font-weight:700;cursor:pointer}.acont:hover:not(:disabled){filter:brightness(.92)}.acont:disabled{opacity:.45;cursor:default}
+.aor{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:13px;margin:16px 0 4px}.aor:before,.aor:after{content:"";flex:1;height:1px;background:var(--rule)}
+.asmall{margin:0 0 6px;font-weight:600;font-size:13px}.ademo{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.ademo button{height:42px;border:1.5px solid var(--ink);background:none;color:var(--ink);border-radius:99px;font-weight:700;cursor:pointer}.ademo button:hover{background:var(--bg)}
+.afoot{margin:20px 0 0;text-align:center;color:var(--muted);font-size:12px}
+.sh{grid-template-columns:minmax(0,1fr)}.sh>*{min-width:0}.btn.sm{padding:5px 10px;font-size:12px}
+.stat>div{flex-wrap:wrap}.stat .sd{white-space:nowrap}
+.aistat:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--muted);display:inline-block}.aistat.live:before{background:var(--ai)}

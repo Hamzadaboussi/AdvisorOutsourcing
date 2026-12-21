@@ -108,15 +108,11 @@ test('with a brain set, spawned clients are played by it, nudge-free answers, an
   await until('offer', () => frames.some((f) => f.t === 'offer' && f.ext === ext));
   agent.send(JSON.stringify({ t: 'accept', ext }));
   await until('started', () => frames.some((f) => f.t === 'started' && f.ext === ext));
-  await new Promise((r) => setTimeout(r, 1500));
-  assert.equal(frames.filter((f) => f.t === 'msg' && f.ext === ext).length, 0, 'the AI client waits for the advisor and says nothing first');
-  assert.equal(prompts.length, 0, 'the brain is not even asked before the advisor writes');
-  agent.send(JSON.stringify({ t: 'send', ext, text: 'hello, tell me what is on your mind' }));
-  await until('the brain answers', () => frames.filter((f) => f.t === 'msg' && f.ext === ext).length === 2, 15000);
+  await until('the brain opens', () => frames.filter((f) => f.t === 'msg' && f.ext === ext).length === 2);
   assert.deepEqual(frames.filter((f) => f.t === 'msg' && f.ext === ext).map((f) => f.text), ['ok but why', 'that sounds expensive']);
   assert.match(prompts[0], /Layla/);
   agent.send(JSON.stringify({ t: 'send', ext, text: 'i can see a change coming' }));
-  await until('the brain answers again', () => frames.filter((f) => f.t === 'msg' && f.ext === ext).length === 4, 15000);
+  await until('the brain answers', () => frames.filter((f) => f.t === 'msg' && f.ext === ext).length === 4);
   assert.match(prompts[1], /i can see a change coming/);
   // a brain that breaks: the script answers instead
   mk.setBrain(async () => { throw new Error('boom'); });
@@ -162,4 +158,27 @@ test('the same client is never in two sessions at once, and new clients get rand
   }
   assert.ok(moods.size >= 3, `moods vary (${[...moods].join(', ')})`);
   mk.setBrain(null);
+});
+
+test('a client waits until the advisor has stopped typing and finished writing before it answers', async () => {
+  frames.length = 0;
+  mk.setBrain(async () => '{"lines":["ok i hear you"],"leave":false}');
+  const ext = mk.spawn('omar');
+  await until('offer', () => frames.some((f) => f.t === 'offer' && f.ext === ext));
+  agent.send(JSON.stringify({ t: 'accept', ext }));
+  await until('started', () => frames.some((f) => f.t === 'started' && f.ext === ext));
+  await until('first answer', () => frames.some((f) => f.t === 'msg' && f.ext === ext), 15000);
+  const before = frames.filter((f) => f.t === 'msg' && f.ext === ext).length;
+  // the advisor keeps typing for a while: the client says nothing meanwhile
+  agent.send(JSON.stringify({ t: 'typing', ext, on: true }));
+  agent.send(JSON.stringify({ t: 'send', ext, text: 'first part' }));
+  await new Promise((r) => setTimeout(r, 1800));
+  assert.equal(frames.filter((f) => f.t === 'msg' && f.ext === ext).length, before, 'no reply while the advisor is typing');
+  agent.send(JSON.stringify({ t: 'send', ext, text: 'second part' }));
+  await new Promise((r) => setTimeout(r, 1200));
+  assert.equal(frames.filter((f) => f.t === 'msg' && f.ext === ext).length, before, 'still waiting, the advisor is not done');
+  agent.send(JSON.stringify({ t: 'typing', ext, on: false }));
+  await until('answers after the advisor finished', () => frames.filter((f) => f.t === 'msg' && f.ext === ext).length > before, 20000);
+  mk.setBrain(null);
+  mk.end(mk.sessions.get(ext), 'client', 'test over');
 });

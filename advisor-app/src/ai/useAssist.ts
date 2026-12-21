@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Actions } from '../actions';
 import type { Sess, State } from '../state/types';
+import { coachDelaySec, promptOf } from './prefs';
 import { SECS, STAGES, asParts, coachPrompt, isQ, parseCoach, studioPrompt } from './coach';
 import type { CoachState } from './coach';
 import { fileText } from './clientfile';
@@ -46,7 +47,7 @@ export function useCoach(st: State, s: Sess, actions: Actions, ai: AIProvider, f
     try {
       if (mode !== 'script' && Date.now() >= blockedUntil.current) {
         try {
-          const raw = await actions.backend.aiComplete(coachPrompt(cst.instructions.style?.content ?? '', cst.instructions.coach?.content ?? '', fileText(cs.clientName, cf, ch), turns));
+          const raw = await actions.backend.aiComplete(coachPrompt(promptOf('style', cst.instructions.style?.content), promptOf('coach', cst.instructions.coach?.content), fileText(cs.clientName, cf, ch), turns));
           const parsed = parseCoach(raw, n);
           if (!parsed) throw Object.assign(new Error('shape'), { status: 502 });
           setOut(parsed); setMode('live'); setError(''); seen.current = n;
@@ -59,17 +60,17 @@ export function useCoach(st: State, s: Sess, actions: Actions, ai: AIProvider, f
         }
       }
       const left = Math.max(0, Math.round((Date.parse(cs.endAt) - Date.now() - cst.clockOffsetMs) / 1000));
-      setOut(fromScripted(await ai.coach({ clientName: cs.clientName, turns, instructions: cst.instructions.coach?.content ?? '', secondsLeft: left }), n));
+      setOut(fromScripted(await ai.coach({ clientName: cs.clientName, turns, instructions: promptOf('coach', cst.instructions.coach?.content), secondsLeft: left }), n));
       seen.current = n;
     } finally { running.current = false; setBusy(false); }
   }, [actions, ai, mode]);
 
   // 900 ms after the last message, and not while the client is typing
   useEffect(() => {
-    if (s.state !== 'ACTIVE' || count === seen.current) return;
+    if (s.state !== 'ACTIVE' || count === seen.current || coachDelaySec() === 0) return; // 0 = the advisor presses Refresh
     let t: ReturnType<typeof setTimeout>;
     const go = () => { if (live.current.s.typing) { t = setTimeout(go, 900); return; } void read(); };
-    t = setTimeout(go, 900);
+    t = setTimeout(go, Math.max(300, coachDelaySec() * 1000));
     return () => clearTimeout(t);
   }, [count, s.state, read]);
 
@@ -98,12 +99,12 @@ export function useStudio(st: State, s: Sess, actions: Actions, ai: AIProvider, 
     let text = '';
     try {
       try {
-        text = (await actions.backend.aiComplete(studioPrompt({ style: st.instructions.style?.content ?? '', studio: st.instructions.studio?.content ?? '', name: s.clientName.split(' ')[0], file: fileText(s.clientName, file, hint), turns: tt, history, latest: latest?.text ?? '', task, question: q, len }))).trim();
+        text = (await actions.backend.aiComplete(studioPrompt({ style: promptOf('style', st.instructions.style?.content), studio: promptOf('studio', st.instructions.studio?.content), name: s.clientName.split(' ')[0], file: fileText(s.clientName, file, hint), turns: tt, history, latest: latest?.text ?? '', task, question: q, len }))).trim();
         if (!q) text = asParts(text);
       } catch { text = ''; }
       if (!text) {
         if (q) text = `Here is how I read it. ${coach?.short ?? 'Answer what they asked, then open one question.'} Want me to draft that?`;
-        else text = asParts((await ai.studio({ clientName: s.clientName, turns: tt, idea: task.replace(/^polish:\s*/i, ''), instructions: st.instructions.studio?.content ?? '' })).join('\n'));
+        else text = asParts((await ai.studio({ clientName: s.clientName, turns: tt, idea: task.replace(/^polish:\s*/i, ''), instructions: promptOf('studio', st.instructions.studio?.content) })).join('\n'));
       }
     } finally {
       setTurns((p) => p.map((t) => (t.id === id * 2 ? { ...t, text, think: false, fresh: true } : t)));

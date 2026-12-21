@@ -117,6 +117,9 @@ public class AdvisorSocketHandler extends TextWebSocketHandler {
             case "save_note":
                 String noteId = sessions.saveNote(who.id(), n.path("sessionId").asText(), n.path("text").asText(""), n.path("mood").asText(null));
                 return Map.of("noteId", noteId);
+            case "alert_supervisor":
+                sessions.alertSupervisor(who.id(), n.path("sessionId").asText(), n.path("reason").asText(""));
+                return Map.of();
             case "takeover":
                 sessions.takeover(n.path("sessionId").asText(), n.path("toAdvisorId").asText());
                 return Map.of();

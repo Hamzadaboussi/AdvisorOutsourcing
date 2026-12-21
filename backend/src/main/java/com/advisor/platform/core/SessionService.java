@@ -93,7 +93,7 @@ public class SessionService {
 
     private void announce(Sess s, String advisorId) {
         events.append("request_offered", EventStore.advisor(advisorId), s.id(), Map.of(
-                "sessionId", s.id(), "clientName", s.clientName(), "clientHint", s.clientHint() == null ? "" : s.clientHint(),
+                "sessionId", s.id(), "clientName", s.clientName(), "market", repo.market(s.accountId()), "clientHint", s.clientHint() == null ? "" : s.clientHint(),
                 "offerExpiresAt", s.offerExpiresAt().toString()));
     }
 
@@ -135,6 +135,7 @@ public class SessionService {
         started.put("sessionId", sessionId);
         started.put("advisorId", advisorId);
         started.put("clientName", s.clientName());
+        started.put("market", repo.market(s.accountId()));
         started.put("startedAt", now.toString());
         started.put("endAt", endAt.toString());
         started.put("packMs", s.packMs());
@@ -260,6 +261,7 @@ public class SessionService {
         started.put("sessionId", sessionId);
         started.put("advisorId", toAdvisorId);
         started.put("clientName", n.clientName());
+        started.put("market", repo.market(n.accountId()));
         started.put("startedAt", n.startedAt().toString());
         started.put("endAt", n.endAt().toString());
         started.put("packMs", n.packMs());
@@ -291,6 +293,13 @@ public class SessionService {
     }
 
     // ---------------------------------------------------------------- utils
+
+    /** An advisor flags a sensitive chat: the supervisors' feed gets an event (it is stored with the rest of the log). */
+    public void alertSupervisor(String advisorId, String sessionId, String reason) {
+        Sess s = owned(advisorId, sessionId);
+        events.append("supervisor_alert", EventStore.ADMIN, s.id(), Map.of("sessionId", s.id(), "advisorId", advisorId, "clientName", s.clientName(),
+                "reason", reason == null ? "" : reason.substring(0, Math.min(300, reason.length()))));
+    }
 
     private Sess owned(String advisorId, String sessionId) {
         Sess s = repo.get(sessionId).orElseThrow(() -> new CommandException("NOT_FOUND", "Unknown session."));
