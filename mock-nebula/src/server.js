@@ -62,8 +62,26 @@ async function directorApi(req, res, url) {
   return false;
 }
 
+// ---- remote MCP over HTTP: a claude.ai custom connector can use it with no PC involved ----
+// The path carries a secret, because the mock is reachable from the internet in the hosted setup.
+const MCP_SECRET = process.env.MCP_SECRET ?? '';
+async function mcpHttp(req, res, url) {
+  if (!MCP_SECRET || url.pathname !== `/mcp/${MCP_SECRET}`) return false;
+  const [{ StreamableHTTPServerTransport }, { buildServer }] = await Promise.all([
+    import('@modelcontextprotocol/sdk/server/streamableHttp.js'), import('../mcp/tools.js'),
+  ]);
+  const mcp = buildServer(`http://localhost:${PORT}`);
+  const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined }); // stateless: one request, one answer
+  res.on('close', () => { transport.close(); mcp.close(); });
+  await mcp.connect(transport);
+  const body = req.method === 'POST' ? await readBody(req) : undefined;
+  await transport.handleRequest(req, res, body);
+  return true;
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
+  if (url.pathname.startsWith('/mcp/') && await mcpHttp(req, res, url)) return;
   if (url.pathname === '/health') { res.end('ok'); return; }
   if (url.pathname.startsWith('/api/clients') && await directorApi(req, res, url)) return;
   if (url.pathname === '/api/state') { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(mk.snapshot())); return; }

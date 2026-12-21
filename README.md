@@ -108,3 +108,7 @@ Claude Desktop (stack running on the same PC): add to `claude_desktop_config.jso
     { "mcpServers": { "mock-nebula-clients": { "command": "node", "args": ["C:/path/to/AdvisorOutsourcing/mock-nebula/mcp/server.js"], "env": { "MOCK_URL": "http://localhost:4000" } } } }
 
 Run `npm install` in `mock-nebula` first. Then ask: "Create 3 clients with different moods and play them until the chats end. After each advisor message, wait for it, then answer in short lines." Claude acts only while you keep it going, it does not run by itself.
+
+### AI clients with the hosted setup (no PC)
+
+The hosted run also exposes the same tools as a remote MCP server at `<mock link>/mcp/<secret>` (the secret is random per run, printed in `LINKS.md` / the run Summary). In claude.ai: Settings > Connectors > Add custom connector, paste that URL, then ask Claude to play the clients. Anyone with the URL can control the mock clients, so don't share it.

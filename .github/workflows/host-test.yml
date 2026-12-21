@@ -22,6 +22,8 @@ jobs:
         with: { node-version: "22" }
       - name: Build
         run: bash scripts/build-all.sh
+      - name: Secret for the AI connector
+        run: echo "MCP_SECRET=$(openssl rand -hex 16)" >> "$GITHUB_ENV"
       - name: Start
         env: { CHROME_PATH: /usr/bin/google-chrome, HEADLESS: "true" }
         run: bash scripts/start-all.sh
@@ -40,6 +42,7 @@ jobs:
             echo "## Open these"
             echo "- Advisor app: $APP  (sign in: tok-amira / tok-karim / tok-sana)"
             echo "- Mock Nebula panel: $MOCK"
+            echo "- AI connector URL (paste into claude.ai > Settings > Connectors > Add custom connector): $MOCK/mcp/$MCP_SECRET"
           } | tee -a "$GITHUB_STEP_SUMMARY" links.md
           # also publish the links on a branch (from a separate folder, so the running files are never touched)
           T=$(mktemp -d); cp links.md "$T/LINKS.md"
