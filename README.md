@@ -122,3 +122,12 @@ The hosted run also exposes the same tools as a remote MCP server at `<mock link
 - `MCP_SECRET`: any long random string, so the connector URL never changes.
 
 Local use of the brain: `BRAIN=claude-cli` (needs the `claude` CLI logged in) or `BRAIN=cmd BRAIN_CMD="your-command"` (reads the prompt on stdin, prints JSON `{"lines":[...],"leave":false}`); `AUTO_SPAWN=1 AUTO_EVERY_MS=90000` keeps creating clients.
+
+## Coach and AI studio (runs on Claude)
+
+The advisor app has the coach bar, the Coach tab and the AI studio. They send their prompt to `POST /me/ai/complete`, and the backend runs it on Claude with the command-line tool and the `CLAUDE_CODE_OAUTH_TOKEN` it finds in its environment. The browser never holds a key.
+
+- `GET /me/ai/status` tells whether the AI is connected. Without the token, or when a call fails, the app falls back to the scripted coach and says so in the panel.
+- Settings (all optional): `advisor.ai.model` (default `sonnet`), `advisor.ai.timeout-seconds` (75), `advisor.ai.per-minute` (20 calls per advisor), `advisor.ai.concurrency` (4).
+- The prompts (style, coach, studio) are the ones from the prototype and are editable by an admin through `/api/ai-instructions`.
+- The client file (people in their life, what they told you, private note) is kept in the advisor's own browser; the platform stores no birth data yet.

@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component;
 /** First start only: puts the default AI instructions in the database so the admin can edit them from there on. */
 @Component
 public class InstructionSeeder {
-    private static final String[] KINDS = {"studio", "coach", "client", "ping"};
+    private static final String[] KINDS = {"style", "studio", "coach", "client", "temper_easy", "temper_skeptical", "temper_hard", "ping"};
     private final JdbcClient jdbc;
     private final Clock clock;
 

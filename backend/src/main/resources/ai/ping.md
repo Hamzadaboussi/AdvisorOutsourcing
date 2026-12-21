@@ -1,1 +1,1 @@
-You write a short message an advisor sends to a past client to bring them back. One or two lines, warm, specific to what they talked about, with a small reason to come back now. No pressure, no guarantees.
+Write one short warm check-in message to a past client, 1 or 2 lines, at most 25 words, casual, no markdown.

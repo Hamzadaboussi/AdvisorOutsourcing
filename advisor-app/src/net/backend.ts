@@ -39,6 +39,19 @@ export class Backend {
     this.ws?.close();
   }
 
+  /** Runs a prompt on Claude through the platform. Throws with the HTTP status when the AI is not available. */
+  async aiComplete(prompt: string): Promise<string> {
+    const r = await fetch(this.base + '/me/ai/complete', {
+      method: 'POST',
+      headers: { authorization: 'Bearer ' + this.token, 'content-type': 'application/json' },
+      body: JSON.stringify({ prompt }),
+    });
+    if (!r.ok) throw Object.assign(new Error('ai ' + r.status), { status: r.status });
+    return ((await r.json()) as { text: string }).text;
+  }
+
+  async aiStatus(): Promise<{ available: boolean; model: string }> { return this.rest('/me/ai/status'); }
+
   private async rest(path: string): Promise<any> {
     const r = await fetch(this.base + path, { headers: { authorization: 'Bearer ' + this.token } });
     if (!r.ok) throw new Error(`${path}: ${r.status}`);

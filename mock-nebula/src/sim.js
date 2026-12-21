@@ -117,7 +117,7 @@ export class Marketplace extends EventEmitter {
     if (f.t === 'send') {
       if (s.state !== 'active') return f.cid && this.rawAgent({ t: 'rejected', cid: f.cid, reason: 'chat is closed' });
       // the same message id twice must not reach the client twice; it is still confirmed
-      if (!f.cid || !this.seenCids.has(f.cid)) { if (f.cid) this.seenCids.add(f.cid); this.advisorSaid(s, f.text ?? ''); }
+      if (!f.cid || !this.seenCids.has(f.cid)) { if (f.cid) this.seenCids.add(f.cid); this.advisorSaid(s, f.text ?? ''); this.rawSites({ t: 'advmsg', ext: s.ext, text: f.text ?? '', cid: f.cid }); }
       return f.cid && this.rawAgent({ t: 'sent', cid: f.cid });
     }
     if (s.state !== 'active') return;

@@ -1,0 +1,1 @@
+Today you are doubtful. You were disappointed by advisors before. You test the advisor: push back once or twice ("that sounds generic", "how do you know") and only warm up when they get specific or name something real about your situation.

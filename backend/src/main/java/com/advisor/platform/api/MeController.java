@@ -1,5 +1,6 @@
 package com.advisor.platform.api;
 
+import com.advisor.platform.core.AiRunner;
 import com.advisor.platform.core.AuthService;
 import com.advisor.platform.core.MessageService;
 import com.advisor.platform.core.PresenceService;
@@ -14,7 +15,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -28,9 +32,11 @@ public class MeController {
     private final EventStore events;
     private final JdbcClient jdbc;
     private final Clock clock;
+    private final AiRunner ai;
 
     public MeController(SessionRepo sessions, MessageService messages, PresenceService presence, EventStore events,
-                        JdbcClient jdbc, Clock clock) {
+                        JdbcClient jdbc, Clock clock, AiRunner ai) {
+        this.ai = ai;
         this.sessions = sessions;
         this.messages = messages;
         this.presence = presence;
@@ -93,5 +99,21 @@ public class MeController {
                     m.put("content", rs.getString("content"));
                     return m;
                 }).list();
+    }
+
+    @GetMapping("/ai/status")
+    public Map<String, Object> aiStatus() {
+        return Map.of("available", ai.available(), "model", ai.model());
+    }
+
+    /** The coach and the studio send their prompt here; the server runs it on Claude. */
+    @PostMapping("/ai/complete")
+    public ResponseEntity<Map<String, Object>> aiComplete(HttpServletRequest req, @RequestBody Map<String, String> body) {
+        Principal me = (Principal) req.getAttribute("principal");
+        try {
+            return ResponseEntity.ok(Map.of("text", ai.complete(me.id(), body.get("prompt"))));
+        } catch (AiRunner.AiException e) {
+            return ResponseEntity.status(e.status).body(Map.of("error", e.getMessage()));
+        }
     }
 }

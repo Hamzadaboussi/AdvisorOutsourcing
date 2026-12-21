@@ -4,7 +4,12 @@ import type { AIProvider } from '../ai/provider';
 import type { Msg, Sess, State } from '../state/types';
 import { Av, HANG, SENDI, SPARK, Ticks, colOf, hhmm, mmss } from './avatar';
 import { useNow } from './hooks';
-import { SidePanel } from './SidePanel';
+import { Drawer } from './Drawer';
+import type { Tab } from './Drawer';
+import { loadFile } from '../ai/clientfile';
+import type { ClientFile } from '../ai/clientfile';
+import { STAGES } from '../ai/coach';
+import { useCoach, useStudio } from '../ai/useAssist';
 
 const MOODS = ['calm', 'anxious', 'sad', 'angry', 'hopeful', 'skeptical'];
 
@@ -36,6 +41,12 @@ export function ChatPane({ st, s, actions, draft, setDraft, ai, onBack }: {
   const [mood, setMood] = useState('calm');
   const [ending, setEnding] = useState(false);
   const [drawer, setDrawer] = useState(false);
+  const [tab, setTab] = useState<Tab>('coach');
+  const advisorId = st.me?.id ?? 'me';
+  const [file, setFile] = useState<ClientFile>(() => loadFile(advisorId, s.clientName));
+  const coach = useCoach(st, s, actions, ai, file, '');
+  const studio = useStudio(st, s, actions, ai, file, '', coach.out);
+  const open = (t: Tab) => { setTab(t); setDrawer(true); };
 
   useEffect(() => { endRef.current?.scrollIntoView({ block: 'end' }); }, [s.messages.length, s.typing]);
   useEffect(() => () => { if (idle.current) clearTimeout(idle.current); }, []);
@@ -63,10 +74,10 @@ export function ChatPane({ st, s, actions, draft, setDraft, ai, onBack }: {
     <article className={`pane${drawer ? ' dock' : ''}`} style={{ ['--cc' as string]: colOf(s.clientName) }}>
       <header className="ph">
         <button className="back" onClick={onBack} aria-label="Back to chats">‹</button>
-        <span className="idbtn" style={{ display: 'inline-flex', gap: 10, alignItems: 'center' }}>
+        <button className="idbtn" onClick={() => open('file')} aria-label={`Open client file for ${s.clientName}`}>
           <Av name={s.clientName} size={40} />
           <span className="who"><strong>{s.clientName}</strong><span className={`sub${s.typing ? ' ty' : ''}`}>{pres.t}</span></span>
-        </span>
+        </button>
         <span className="grow" />
         {!closed && <button className="hang" onClick={() => setEnding(true)} aria-label={`End session with ${s.clientName}`}>{HANG}<span>End</span></button>}
         <div className="clock"><span className={`mono${!closed && left < 30000 ? ' crit' : !closed && left < 60000 ? ' low' : ''}`}>{closed ? 'Closed' : mmss(left)}</span><small>{closed ? 'session over' : 'left in pack'}</small></div>
@@ -93,6 +104,13 @@ export function ChatPane({ st, s, actions, draft, setDraft, ai, onBack }: {
           <div><button className="btn accent big" disabled={!note.trim()} onClick={() => void actions.saveNote(s.id, note.trim(), mood)}>Save note and finish</button></div>
         </div>
       ) : (
+        <>
+        {coach.mode !== 'script' || coach.out ? (
+          <div className="cbar"><span className="sp">{SPARK}</span>
+            <div className="cb-t"><b>Coach · {coach.out ? STAGES[coach.out.stage] : 'Opening'}{coach.busy ? ' · reading…' : ''}</b><span>Next: {coach.out?.short || 'reading the chat'}</span></div>
+            <button className="btn ai" disabled={!coach.out?.secs.say?.text} onClick={() => setDraft(coach.out?.secs.say?.text ?? '')}>Draft it</button>
+            <button className="btn" onClick={() => open('coach')}>Open coach</button></div>
+        ) : null}
         <div className="comp">
           <textarea
             value={draft} rows={1}
@@ -100,13 +118,14 @@ export function ChatPane({ st, s, actions, draft, setDraft, ai, onBack }: {
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void submit(); } }}
             placeholder={`Reply to ${first}. A blank line starts a new message.`}
           />
-          <button className="ic aib" onClick={() => setDrawer((d) => !d)} title="AI studio" aria-label="Open the AI studio">{SPARK}</button>
+          <button className="ic aib" onClick={() => open('studio')} title="AI studio: write and refine with the AI" aria-label="Open the AI studio">{SPARK}</button>
           <button className="sendb" onClick={() => void submit()} disabled={!draft.trim() || off} aria-label="Send">{SENDI}</button>
         </div>
+        </>
       )}
       {thread.length === 0 && !closed && <p className="hint">Nothing yet. The client's first message will show here.</p>}
 
-      {drawer && <SidePanel st={st} s={s} actions={actions} ai={ai} onUse={(lines) => setDraft(lines.join('\n\n'))} onClose={() => setDrawer(false)} />}
+      {drawer && <Drawer s={s} advisorId={advisorId} tab={tab} setTab={setTab} coach={coach} studio={studio} file={file} setFile={setFile} draft={draft} setDraft={setDraft} actions={actions} mode={coach.mode} onClose={() => setDrawer(false)} />}
 
       {ending && (
         <div className="alertbg" role="dialog" aria-modal="true" aria-labelledby="end-h">

@@ -125,3 +125,18 @@ test('with a brain set, spawned clients are played by it, nudge-free answers, an
   await until('client leaves', () => frames.some((f) => f.t === 'end' && f.ext === ext), 10000);
   mk.setBrain(null);
 });
+
+test('what the advisor writes shows on every open Nebula page, not only on the one that sent it', async () => {
+  frames.length = 0;
+  const site = [];
+  const page = new WebSocket('ws://localhost:4411/site');
+  page.on('message', (m) => site.push(JSON.parse(m)));
+  await new Promise((r) => page.on('open', r));
+  const ext = mk.spawn('mira');
+  await until('offer', () => frames.some((f) => f.t === 'offer' && f.ext === ext));
+  agent.send(JSON.stringify({ t: 'accept', ext }));
+  await until('started', () => frames.some((f) => f.t === 'started' && f.ext === ext));
+  agent.send(JSON.stringify({ t: 'send', ext, text: 'hello from the advisor', cid: 'c-echo-1' }));
+  await until('echo on the other page', () => site.some((f) => f.t === 'advmsg' && f.ext === ext && f.text === 'hello from the advisor' && f.cid === 'c-echo-1'));
+  page.close();
+});

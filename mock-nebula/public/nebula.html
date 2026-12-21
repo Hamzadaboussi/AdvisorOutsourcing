@@ -78,6 +78,7 @@ function handle(f) {
     case 'typing': { const c = chat(f.ext); if (c) c.typing = f.on; break; }
     case 'buy': { const c = chat(f.ext); if (c) { c.endAt = f.endAt; c.msgs.push({ from: 'system', text: `Client added ${Math.round(f.ms / 60000)} more minutes`, state: 'sent' }); } break; }
     case 'closed': { st.reqs.delete(f.ext); const c = chat(f.ext); if (c) { c.state = 'ended'; c.endedBy = f.by; c.typing = false; c.msgs.push({ from: 'system', text: f.why ?? 'Chat ended', state: 'sent' }); } break; }
+    case 'advmsg': { const c = chat(f.ext); if (c && !c.msgs.some((m) => m.cid && m.cid === f.cid)) c.msgs.push({ from: 'advisor', text: f.text, state: 'sent', cid: f.cid }); break; } // the same chat open in another tab
     case 'sent': for (const c of st.chats.values()) for (const m of c.msgs) if (m.cid === f.cid) m.state = 'sent'; break;
     case 'rejected': for (const c of st.chats.values()) for (const m of c.msgs) if (m.cid === f.cid) m.state = 'failed'; break;
   }
