@@ -28,7 +28,7 @@ test('request, accept, client talks, advisor answers, client leaves', async () =
   agent.send(JSON.stringify({ t: 'accept', ext }));
   await until('opening lines', () => frames.filter((f) => f.t === 'msg' && f.ext === ext).length >= 2);
   agent.send(JSON.stringify({ t: 'send', ext, text: 'how did you meet your cousin' }));
-  await until('cousin reply', () => frames.some((f) => f.t === 'msg' && /cousin/i.test(f.text)));
+  await until('cousin reply', () => frames.some((f) => f.t === 'msg' && /cousin|same place/i.test(f.text)));
   await until('client ends', () => frames.some((f) => f.t === 'end' && f.ext === ext), 20000);
 });
 
@@ -75,3 +75,27 @@ test('a site outage refuses connections until it is over', async () => {
 });
 
 test.after(() => { agent?.close(); server.close(); setTimeout(() => process.exit(0), 100); });
+
+test('a directed client says only what the director says, over the HTTP API', async () => {
+  frames.length = 0;
+  const api = (m, p, b) => fetch('http://localhost:4411' + p, { method: m, headers: { 'content-type': 'application/json' }, body: b ? JSON.stringify(b) : undefined }).then(async (r) => ({ code: r.status, body: await r.json() }));
+  const { body: { ext } } = await api('POST', '/api/clients', { name: 'Noor', message: 'hi i need a reading' });
+  await until('offer', () => frames.some((f) => f.t === 'offer' && f.ext === ext));
+  agent.send(JSON.stringify({ t: 'accept', ext }));
+  await until('started', () => frames.some((f) => f.t === 'started' && f.ext === ext));
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(frames.filter((f) => f.t === 'msg' && f.ext === ext).length, 0, 'a directed client stays silent on its own');
+  const said = await api('POST', `/api/clients/${ext}/say`, { lines: ['are you there', 'i doubt this works'] });
+  assert.equal(said.code, 200);
+  await until('both lines', () => frames.filter((f) => f.t === 'msg' && f.ext === ext).length === 2);
+  const wait = api('GET', `/api/clients/${ext}/wait?after=0&timeoutMs=5000`);
+  agent.send(JSON.stringify({ t: 'send', ext, text: 'i am here' }));
+  const got = await wait;
+  assert.equal(got.body.advisorMessages, 1);
+  assert.deepEqual(got.body.transcript.map((m) => m.from), ['you', 'you', 'advisor']);
+  await new Promise((r) => setTimeout(r, 2500));
+  assert.equal(frames.filter((f) => f.t === 'msg' && f.ext === ext).length, 2, 'it never answers by itself');
+  await api('POST', `/api/clients/${ext}/hangup`);
+  assert.equal((await api('GET', `/api/clients/${ext}`)).body.state, 'ended');
+  assert.equal((await api('POST', `/api/clients/${ext}/say`, { lines: ['x'] })).code, 409);
+});

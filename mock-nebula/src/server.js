@@ -14,9 +14,58 @@ const mk = new Marketplace({
 });
 
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css' };
+
+// ---- JSON API for a director (an AI through MCP, or any script) ----
+const json = (res, code, body) => { res.statusCode = code; res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(body)); };
+const readBody = (req) => new Promise((ok) => { let b = ''; req.on('data', (c) => (b += c)); req.on('end', () => { try { ok(JSON.parse(b || '{}')); } catch { ok({}); } }); });
+async function directorApi(req, res, url) {
+  const parts = url.pathname.split('/').filter(Boolean); // api clients [ext] [action]
+  if (parts[1] !== 'clients') return false;
+  try {
+    if (parts.length === 2 && req.method === 'GET') {
+      json(res, 200, [...mk.sessions.values()].filter((s) => s.manual).map((s) => ({ ext: s.ext, name: s.name, state: s.state, endedBy: s.endedBy })));
+      return true;
+    }
+    if (parts.length === 2 && req.method === 'POST') {
+      const b = await readBody(req);
+      json(res, 200, { ext: mk.spawnManual({ name: b.name, hint: b.message ?? b.hint, opening: b.then ?? [] }) });
+      return true;
+    }
+    const ext = parts[2];
+    if (parts.length === 3 && req.method === 'GET') {
+      const v = mk.view(ext);
+      json(res, v ? 200 : 404, v ?? { error: 'unknown client' });
+      return true;
+    }
+    if (parts[3] === 'say' && req.method === 'POST') {
+      const b = await readBody(req);
+      const lines = (Array.isArray(b.lines) ? b.lines : [b.text]).map((x) => String(x ?? '').trim()).filter(Boolean);
+      if (!lines.length) { json(res, 400, { error: 'nothing to say' }); return true; }
+      await mk.clientSay(ext, lines);
+      json(res, 200, mk.view(ext));
+      return true;
+    }
+    if (parts[3] === 'hangup' && req.method === 'POST') { mk.hangupAs(ext); json(res, 200, mk.view(ext)); return true; }
+    if (parts[3] === 'wait' && req.method === 'GET') {
+      // blocks until the advisor writes something new (or the chat ends, or the timeout), so the AI does not poll blindly
+      const from = Number(url.searchParams.get('after') ?? 0);
+      const until = Date.now() + Math.min(60000, Number(url.searchParams.get('timeoutMs') ?? 25000));
+      for (;;) {
+        const v = mk.view(ext);
+        if (!v) { json(res, 404, { error: 'unknown client' }); return true; }
+        const adv = v.transcript.filter((m) => m.from === 'advisor').length;
+        if (adv > from || v.state === 'ended' || Date.now() > until) { json(res, 200, { ...v, advisorMessages: adv, timedOut: adv <= from && v.state !== 'ended' }); return true; }
+        await new Promise((r) => setTimeout(r, 250));
+      }
+    }
+  } catch (e) { json(res, 409, { error: e.message }); return true; }
+  return false;
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   if (url.pathname === '/health') { res.end('ok'); return; }
+  if (url.pathname.startsWith('/api/clients') && await directorApi(req, res, url)) return;
   if (url.pathname === '/api/state') { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(mk.snapshot())); return; }
   const file = url.pathname === '/' ? '/index.html' : url.pathname === '/nebula' ? '/nebula.html' : url.pathname;
   try {

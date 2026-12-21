@@ -9,6 +9,8 @@
     "test": "node --test"
   },
   "dependencies": {
-    "ws": "^8.18.0"
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "ws": "^8.18.0",
+    "zod": "^4.6.7"
   }
 }

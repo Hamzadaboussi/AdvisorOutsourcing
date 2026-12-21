@@ -31,14 +31,50 @@ export class Marketplace extends EventEmitter {
 
   // ------------------------------------------------------------- clients
 
-  spawn(personaId) {
-    const persona = PERSONAS[personaId] ?? PERSONAS[pick(ORDER)];
+  /** A client played by someone else (an AI through the API/MCP): no scripted replies, it only says what it is told. */
+  spawnManual({ name = 'Guest', hint = 'hi', opening = [] } = {}) {
+    const persona = {
+      id: 'manual', name, temper: 'directed', hint,
+      opening: [[hint], ...opening.map((x) => [x])], replies: [], fallback: [], goodbye: [], maxTurns: 9999, buyChance: 0,
+    };
+    return this.spawn(null, persona, true);
+  }
+
+  /** The directed client types these lines (with typing indicators), one message each. */
+  async clientSay(ext, lines) {
+    const s = this.sessions.get(ext);
+    if (!s) throw new Error('unknown client');
+    if (s.state !== 'active') throw new Error(`chat is ${s.state}, the client cannot write`);
+    while (s.replying) await sleep(100);
+    await this.playLines(s, lines.map((x) => [x]), 0);
+  }
+
+  hangupAs(ext) {
+    const s = this.sessions.get(ext);
+    if (!s) throw new Error('unknown client');
+    this.end(s, 'client', 'client left');
+  }
+
+  /** What an AI needs to play the client: who they are and the conversation so far. */
+  view(ext) {
+    const s = this.sessions.get(ext);
+    if (!s) return null;
+    return {
+      ext, name: s.name, state: s.state, endedBy: s.endedBy, manual: !!s.manual,
+      secondsLeft: s.endAt ? Math.max(0, Math.round((s.endAt - this.now()) / 1000)) : null,
+      transcript: s.transcript.filter((m) => m.from !== 'system').map((m) => ({ from: m.from === 'advisor' ? 'advisor' : 'you', text: m.text })),
+      advisorTyping: !!s.advisorTyping,
+    };
+  }
+
+  spawn(personaId, custom = null, manual = false) {
+    const persona = custom ?? PERSONAS[personaId] ?? PERSONAS[pick(ORDER)];
     const ext = `c-${++this.seq}`;
     const s = {
       ext, persona, name: persona.name, state: 'requested', endedBy: null,
       transcript: [], turn: 0, requestedAt: this.now(), startedAt: null, endAt: null,
       bought: false, replying: false, clientTyping: false, advisorTyping: false,
-      burst: [], quiet: null, timers: [],
+      burst: [], quiet: null, timers: [], manual,
     };
     this.sessions.set(ext, s);
     this.stats.offers++;
@@ -106,7 +142,7 @@ export class Marketplace extends EventEmitter {
     this.toAgent({ t: 'started', ext: s.ext, endAt: s.endAt });
     this.schedulePackEnd(s);
     // the client already asked the first question with the request: the rest follows
-    this.playLines(s, s.persona.opening.slice(1).flat().map((x) => [x]), 400);
+    if (s.persona.opening.length > 1) this.playLines(s, s.persona.opening.slice(1).flat().map((x) => [x]), 400);
     this.changed();
   }
 
@@ -123,7 +159,7 @@ export class Marketplace extends EventEmitter {
       this.playLines(s, [[pick(['wait', 'what do you mean', 'hmm', 'ok but'])]], 0);
     }
     clearTimeout(s.quiet);
-    s.quiet = setTimeout(() => this.clientRespond(s), this.t(1500));
+    if (!s.manual) s.quiet = setTimeout(() => this.clientRespond(s), this.t(1500));
     this.changed();
   }
 

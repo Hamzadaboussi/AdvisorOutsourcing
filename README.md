@@ -95,3 +95,16 @@ Open http://localhost:8080 (sign in `tok-amira`, `tok-karim` or `tok-sana`) and 
 Every action has an expected outcome and a deadline (table `expectation`): OFFER_SEEN, ACCEPT_APPLIED, HANGUP_APPLIED, MSG_SEEN, SEND_CONFIRMED. Statuses: PENDING, CONFIRMED, FAILED, WARN, LOST, LATE, DEFERRED. Failures emit admin events `assertion_failed` / `assertion_warning`.
 A reconciler compares stored history with the marketplace page (`sync` -> `thread` / `snapshot` frames; client messages carry an ordinal `n`) and repairs gaps (recovered messages, `integrity_issue` table). Advisor screens confirm with `{cmd:'ack', kind:'offer'|'message', ref}`.
 Admin REST: `GET /api/assertions`, `GET /api/integrity`, `POST /api/reconcile`. New session end reason `ACCEPT_FAILED`; message statuses `LOST`, source `RECOVERED`.
+
+## Clients played by an AI (MCP)
+
+The mock can run clients that say only what a director tells them (no scripted replies). A director is any script or an AI over MCP.
+
+- JSON API on the mock: `POST /api/clients {name,message,then?}`, `GET /api/clients`, `GET /api/clients/:ext`, `GET /api/clients/:ext/wait?after=N&timeoutMs=` (blocks until the advisor writes), `POST /api/clients/:ext/say {lines}`, `POST /api/clients/:ext/hangup`.
+- MCP server: `mock-nebula/mcp/server.js` (tools: new_client, list_clients, read_chat, wait_for_advisor, say, hang_up).
+
+Claude Desktop (stack running on the same PC): add to `claude_desktop_config.json`, restart Claude Desktop:
+
+    { "mcpServers": { "mock-nebula-clients": { "command": "node", "args": ["C:/path/to/AdvisorOutsourcing/mock-nebula/mcp/server.js"], "env": { "MOCK_URL": "http://localhost:4000" } } } }
+
+Run `npm install` in `mock-nebula` first. Then ask: "Create 3 clients with different moods and play them until the chats end. After each advisor message, wait for it, then answer in short lines." Claude acts only while you keep it going, it does not run by itself.
