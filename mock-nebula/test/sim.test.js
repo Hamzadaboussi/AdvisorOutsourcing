@@ -108,11 +108,15 @@ test('with a brain set, spawned clients are played by it, nudge-free answers, an
   await until('offer', () => frames.some((f) => f.t === 'offer' && f.ext === ext));
   agent.send(JSON.stringify({ t: 'accept', ext }));
   await until('started', () => frames.some((f) => f.t === 'started' && f.ext === ext));
-  await until('the brain opens', () => frames.filter((f) => f.t === 'msg' && f.ext === ext).length === 2);
+  await new Promise((r) => setTimeout(r, 1500));
+  assert.equal(frames.filter((f) => f.t === 'msg' && f.ext === ext).length, 0, 'the AI client waits for the advisor and says nothing first');
+  assert.equal(prompts.length, 0, 'the brain is not even asked before the advisor writes');
+  agent.send(JSON.stringify({ t: 'send', ext, text: 'hello, tell me what is on your mind' }));
+  await until('the brain answers', () => frames.filter((f) => f.t === 'msg' && f.ext === ext).length === 2, 15000);
   assert.deepEqual(frames.filter((f) => f.t === 'msg' && f.ext === ext).map((f) => f.text), ['ok but why', 'that sounds expensive']);
   assert.match(prompts[0], /Layla/);
   agent.send(JSON.stringify({ t: 'send', ext, text: 'i can see a change coming' }));
-  await until('the brain answers', () => frames.filter((f) => f.t === 'msg' && f.ext === ext).length === 4);
+  await until('the brain answers again', () => frames.filter((f) => f.t === 'msg' && f.ext === ext).length === 4, 15000);
   assert.match(prompts[1], /i can see a change coming/);
   // a brain that breaks: the script answers instead
   mk.setBrain(async () => { throw new Error('boom'); });

@@ -65,7 +65,19 @@ function Workspace({ token, onFail }: { token: string; onFail: (m: string) => vo
 
   const selId = view.type === 'session' ? view.id : null;
   const sel = selId ? st.sessions[selId] : undefined;
-  const ids = !sel ? [] : duel && sel.state === 'ACTIVE' ? [sel.id, ...liveList.filter((x) => x.id !== sel.id).slice(0, 1).map((x) => x.id)].sort((a, b) => liveList.findIndex((x) => x.id === a) - liveList.findIndex((x) => x.id === b)) : [sel.id];
+  // two chats side by side keep their places: the same pair, ordered by when each started, never re-ranked by who waits longest
+  const pairRef = useRef<string[]>([]);
+  const startedOf = (id: string) => Date.parse(st.sessions[id]?.startedAt ?? '') || 0;
+  let ids: string[] = [];
+  if (sel) {
+    if (duel && sel.state === 'ACTIVE') {
+      let pair = pairRef.current.filter((id) => st.sessions[id]?.state === 'ACTIVE');
+      if (!pair.includes(sel.id)) pair = [...pair.slice(0, 1), sel.id];
+      if (pair.length < 2) { const other = liveList.filter((x) => !pair.includes(x.id)).sort((a, b) => startedOf(a.id) - startedOf(b.id))[0]; if (other) pair = [...pair, other.id]; }
+      pair = pair.slice(0, 2).sort((a, b) => startedOf(a) - startedOf(b));
+      pairRef.current = pair; ids = pair;
+    } else ids = [sel.id];
+  }
   const pick = (id: string) => { store.dispatch({ type: 'select', id }); setView({ type: 'session', id }); setPanel('chat'); };
   const live = liveList.length;
   const conn = st.channel;
@@ -101,7 +113,7 @@ function Workspace({ token, onFail }: { token: string; onFail: (m: string) => vo
         <button data-p="queue" onClick={() => setPanel('queue')}>Chats{waiting > 0 && <span className="badge">{waiting}</span>}</button>
         <button data-p="chat" onClick={() => setPanel('chat')}>Open view</button>
       </nav>
-      <RequestAlert st={st} actions={actions} />
+      <RequestAlert st={st} actions={actions} store={store} />
       <Toasts st={st} store={store} />
     </div>
   );

@@ -49,6 +49,7 @@ export interface State {
   lastSeq: number;
   clockOffsetMs: number;
   offers: Offer[];
+  passed: string[]; // requests this advisor chose to pass on (hidden here only)
   sessions: Record<string, Sess>;
   selected: string | null;
   toasts: Toast[];
@@ -63,6 +64,7 @@ export const initialState: State = {
   lastSeq: 0,
   clockOffsetMs: 0,
   offers: [],
+  passed: [],
   sessions: {},
   selected: null,
   toasts: [],

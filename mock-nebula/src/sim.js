@@ -166,7 +166,8 @@ export class Marketplace extends EventEmitter {
     this.toAgent({ t: 'started', ext: s.ext, endAt: s.endAt });
     this.schedulePackEnd(s);
     // the client already asked the first question with the request: the rest follows
-    if (s.ai) setTimeout(() => this.aiRespond(s, false), this.t(900)); // the brain writes the first lines itself
+    // an AI-played client says nothing more until the advisor writes first
+    if (s.ai) { /* wait */ }
     else if (s.persona.opening.length > 1) this.playLines(s, s.persona.opening.slice(1).flat().map((x) => [x]), 400);
     this.changed();
   }
@@ -193,13 +194,15 @@ export class Marketplace extends EventEmitter {
 
   armNudge(s) {
     clearTimeout(s.nudge);
-    if (!s.ai || s.nudges >= 2) return;
-    s.nudge = setTimeout(() => this.aiRespond(s, true), this.t(35_000));
+    if (!s.ai || s.nudges >= 1) return;
+    s.nudge = setTimeout(() => this.aiRespond(s, true), this.t(120_000)); // only after two quiet minutes, and only once
   }
 
   /** The brain decides what the client writes next; if it fails, the scripted persona answers instead. */
   async aiRespond(s, silent) {
     if (s.state !== 'active') return;
+    const lastMsg = s.transcript[s.transcript.length - 1];
+    if (!silent && (!lastMsg || lastMsg.from !== 'advisor')) return; // never speak again before the advisor has answered (only a long silence can bring a single nudge)
     if (s.replying || s.thinking) { s.quiet = setTimeout(() => this.aiRespond(s, silent), this.t(800)); return; }
     s.thinking = true;
     try {

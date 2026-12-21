@@ -7,6 +7,7 @@ export type Action =
   | { type: 'link'; link: State['link'] }
   | { type: 'clock'; serverTime: string }
   | { type: 'select'; id: string | null }
+  | { type: 'pass'; sessionId: string }
   | { type: 'optimistic'; sessionId: string; msg: Msg }
   | { type: 'acked'; sessionId: string; clientMsgId: string; ok: boolean; data?: any; error?: string; message?: string }
   | { type: 'instructions'; items: { kind: string; version: number; content: string }[] }
@@ -42,7 +43,7 @@ export function reducer(s: State, a: Action): State {
       const first = Object.keys(sessions)[0] ?? null;
       return {
         ...s, me: { id: a.snap.advisorId, name: a.snap.name }, presence: a.snap.presence, lastSeq: a.snap.lastSeq,
-        clockOffsetMs: Date.parse(a.snap.serverTime) - Date.now(), offers: a.snap.offers, sessions,
+        clockOffsetMs: Date.parse(a.snap.serverTime) - Date.now(), offers: (a.snap.offers as Offer[]).filter((o) => !s.passed.includes(o.sessionId)), sessions,
         selected: s.selected && sessions[s.selected] ? s.selected : first,
       };
     }
@@ -52,6 +53,8 @@ export function reducer(s: State, a: Action): State {
       return { ...s, clockOffsetMs: Date.parse(a.serverTime) - Date.now() };
     case 'select':
       return { ...s, selected: a.id };
+    case 'pass':
+      return { ...s, offers: s.offers.filter((o) => o.sessionId !== a.sessionId), passed: [...s.passed, a.sessionId] };
     case 'optimistic':
       return withSess(s, a.sessionId, (x) => ({ ...x, messages: [...x.messages, a.msg] }));
     case 'acked': {
@@ -94,7 +97,7 @@ export function applyEvent(s: State, ev: any): State {
     case 'channel_state':
       return { ...s, channel: ev.state };
     case 'request_offered': {
-      if (s.offers.some((o) => o.sessionId === ev.sessionId)) return s;
+      if (s.passed.includes(ev.sessionId) || s.offers.some((o) => o.sessionId === ev.sessionId)) return s;
       const o: Offer = { sessionId: ev.sessionId, clientName: ev.clientName, clientHint: ev.clientHint, offerExpiresAt: ev.offerExpiresAt };
       return { ...s, offers: [...s.offers, o] };
     }

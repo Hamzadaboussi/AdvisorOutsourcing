@@ -23,6 +23,7 @@ export function buildServer(baseUrl) {
       'Vary behaviour on purpose to stress the system: be skeptical, go quiet, change topic, get angry, ask for a refund, leave mid-sentence. ' +
       'Do NOT fall into a pattern such as "first an easy client, then a hard one": call suggest_client before every new_client and play exactly the mood it gives you, so moods come out random. ' +
       'A client name can only be in one session at a time: never create a client whose name is waiting or chatting. ' +
+      'After the chat starts, say NOTHING until the advisor writes first: call wait_for_advisor and answer only what the advisor said. Never send a second message in a row while the advisor has not replied (one reminder after a long silence is the only exception). ' +
       'Take your time like a person: read what the advisor wrote, answer in 1 to 2 short lines, not three, and do not answer instantly; the platform adds typing time, so never rush to send more lines.',
   });
 

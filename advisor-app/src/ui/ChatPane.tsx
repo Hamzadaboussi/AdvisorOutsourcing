@@ -68,11 +68,25 @@ export function ChatPane({ st, s, actions, draft, setDraft, ai, onBack, duel, pa
   const studio = useStudio(st, s, actions, ai, file, '', coach.out);
   const open = (t: Tab) => { setTab(t); setDrawer(true); };
 
+  // scroll only the message list (never the page around it), so the layout stays still
+  const toEnd = () => { const el = msgsRef.current; if (el) el.scrollTop = el.scrollHeight; };
+  const lastOut = useRef(0);
   useLayoutEffect(() => {
-    if (atBottom.current) { endRef.current?.scrollIntoView({ block: 'end' }); setAway(0); }
+    const last = s.messages[s.messages.length - 1];
+    const mine = !!last && last.dir === 'out';
+    if (mine && s.messages.length !== lastOut.current) atBottom.current = true; // what you send always brings you to the end
+    lastOut.current = mine ? s.messages.length : lastOut.current;
+    if (atBottom.current) { toEnd(); setAway(0); }
     else setAway((n) => n + 1);
-  }, [s.messages.length]);
-  useEffect(() => { if (atBottom.current) endRef.current?.scrollIntoView({ block: 'end' }); }, [s.typing]);
+  }, [s.messages.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => { if (atBottom.current) toEnd(); }, [s.typing, queue, draft.length === 0]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { // the list changes height when the reply box, the strips or the drawer open: stay at the end
+    const el = msgsRef.current; if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => { if (atBottom.current) toEnd(); });
+    const mo = new MutationObserver(() => { if (atBottom.current) toEnd(); }); // a tick, a reaction, a typing row: the end stays in view
+    ro.observe(el); mo.observe(el, { childList: true, subtree: true, characterData: true });
+    return () => { ro.disconnect(); mo.disconnect(); };
+  }, []);
   useEffect(() => () => { if (idle.current) clearTimeout(idle.current); }, []);
 
   const onType = (v: string) => {
@@ -86,6 +100,7 @@ export function ChatPane({ st, s, actions, draft, setDraft, ai, onBack, duel, pa
     if (!parts.length || off) return;
     setDraft('');
     actions.typing(s.id, false);
+    atBottom.current = true; toEnd();
     await runLines(parts);
   };
   const runLines = async (lines: string[]) => {
@@ -178,7 +193,7 @@ export function ChatPane({ st, s, actions, draft, setDraft, ai, onBack, duel, pa
         <div className={`typrow${s.typing ? ' on' : ''}`}><div><div className="b in tail"><div className="dots" aria-label="Typing"><span /><span /><span /></div></div></div></div>
         <div ref={endRef} />
       </div>
-      <div className="jw"><button className="jump" hidden={away === 0} onClick={() => { atBottom.current = true; endRef.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }); setAway(0); }}>↓ <b>{away}</b> new</button></div>
+      <div className="jw"><button className="jump" hidden={away === 0} onClick={() => { atBottom.current = true; toEnd(); setAway(0); }}>↓ <b>{away}</b> new</button></div>
 
       {queue > 0 && <div className="oqb"><span>Typing and sending · <b>{queue} more message{queue > 1 ? 's' : ''}</b></span><button className="btn" onClick={() => { stopRef.current.stopped = true; }}>Stop</button></div>}
       <div className={`live${waitingSince || youTyping ? ' on' : ''}`} data-lvl={lvl}>
