@@ -540,3 +540,17 @@ html,body,#root{height:100%}
 .hsess{display:grid;gap:2px;margin-bottom:18px}.hsess .hcard{margin:6px 0 10px}
 .ademo{display:grid}
 .acard>*{justify-self:stretch}.ademo{width:100%}.acard .brand{justify-self:center}
+
+/* automatic reply */
+.autotog{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--rule);background:var(--side);border-radius:99px;padding:5px 12px 5px 8px;font-weight:600;font-size:13px;cursor:pointer;color:var(--ink)}
+.autotog i{width:26px;height:15px;border-radius:99px;background:var(--rule);position:relative;transition:background .15s}
+.autotog i:after{content:"";position:absolute;top:2px;left:2px;width:11px;height:11px;border-radius:50%;background:#fff;transition:left .15s}
+.autotog.on{border-color:var(--ai);color:var(--ai);background:var(--ai-wash)}.autotog.on i{background:var(--ai)}.autotog.on i:after{left:13px}
+.autobar{margin:0 12px 8px;padding:10px 12px;border:1px solid var(--ai);background:var(--ai-wash);border-radius:14px;display:grid;gap:8px}
+.arow{display:flex;align-items:center;gap:8px}
+.aph{display:inline-flex;align-items:center;gap:7px;font-weight:700;font-size:13px;color:var(--ai)}.aph i{width:8px;height:8px;border-radius:50%;background:var(--ai)}
+.aph.thinking i,.aph.typing i,.aph.waiting i{animation:apulse 1.1s infinite}@keyframes apulse{50%{opacity:.3}}.aph.paused{color:var(--warn)}.aph.paused i{background:var(--warn)}
+.achips{display:flex;flex-wrap:wrap;gap:6px}.achip{display:inline-flex;align-items:center;gap:6px;background:var(--side);border:1px solid var(--ai);color:var(--ai);border-radius:99px;padding:3px 4px 3px 10px;font-size:12px;font-weight:600}
+.achip button{border:0;background:none;color:inherit;cursor:pointer;font-size:15px;line-height:1;padding:0 6px}
+.aguide{display:flex;gap:8px}.aguide input{flex:1;min-width:0;border:1px solid var(--rule);background:var(--side);color:var(--ink);border-radius:99px;padding:8px 14px}
+.aquick{display:flex;flex-wrap:wrap;gap:6px}

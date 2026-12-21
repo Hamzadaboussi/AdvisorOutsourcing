@@ -5,7 +5,7 @@
 :root{--ink:#1d1b2e;--mut:#6d6a85;--line:#e3e0f0;--bg:#f6f4fc;--brand:#5b3fd1}
 *{box-sizing:border-box}body{margin:0;font:15px/1.4 Georgia,serif;color:var(--ink);background:var(--bg)}
 header{display:flex;align-items:center;gap:14px;padding:12px 20px;background:#fff;border-bottom:1px solid var(--line)}
-header h1{font-size:18px;margin:0;color:var(--brand)}#conn{margin-left:auto;font:12px system-ui;padding:3px 10px;border-radius:99px;background:#e4f6ea;color:#1b7a3c}
+header h1{font-size:18px;margin:0;color:var(--brand)}#conn{margin-left:12px;font:12px system-ui;padding:3px 10px;border-radius:99px;background:#e4f6ea;color:#1b7a3c}
 #conn[data-state=connecting],#conn[data-state=stalled]{background:#fff0d6;color:#9a5b00}#conn[data-state=down]{background:#fde4e4;color:#a02323}
 main{display:grid;grid-template-columns:280px 1fr;height:calc(100vh - 52px)}
 aside{background:#fff;border-right:1px solid var(--line);overflow:auto;padding:12px}
@@ -28,8 +28,12 @@ section.pane{display:flex;flex-direction:column;min-height:0}.empty{margin:auto;
 .compose{display:flex;gap:8px;padding:12px;background:#fff;border-top:1px solid var(--line)}
 .compose textarea{flex:1;font:inherit;border:1px solid var(--line);border-radius:8px;padding:8px;resize:none}
 .confirm{display:none;gap:8px}.confirm.on{display:flex}
+.avail{margin-left:auto;display:inline-flex;gap:4px;align-items:center;font:12px system-ui}.avail b{font-weight:600;margin-right:4px;color:var(--mut)}
+.avail button{border:1px solid var(--line);background:#fff;border-radius:99px;padding:3px 10px;font:12px system-ui;cursor:pointer}
+#avail[data-state=ONLINE] [data-s=ONLINE]{background:#e4f6ea;color:#1b7a3c;border-color:#1b7a3c}#avail[data-state=BUSY] [data-s=BUSY]{background:#fde8d4;color:#a34a00;border-color:#a34a00}
+#avail[data-state=PAUSED] [data-s=PAUSED]{background:#fff0d6;color:#9a5b00;border-color:#9a5b00}#avail[data-state=OFFLINE] [data-s=OFFLINE]{background:#eee;color:#555;border-color:#888}
 </style></head><body>
-<header><h1>Nebula Readings</h1><span class="muted">Reader console</span><span id="conn" data-state="connecting">Connecting…</span></header>
+<header><h1>Nebula Readings</h1><span class="muted">Reader console</span><span class="avail" id="avail" data-state="ONLINE"><b>Reader status</b><button data-s="ONLINE">Online</button><button data-s="BUSY">Busy</button><button data-s="PAUSED">Paused</button><button data-s="OFFLINE">Offline</button></span><span id="conn" data-state="connecting">Connecting…</span></header>
 <main>
   <aside><h2>Incoming requests</h2><div id="requests"></div><h2>Chats</h2><div id="tabs"></div></aside>
   <section class="pane">
@@ -60,7 +64,9 @@ function upsert(x) {
 function handle(f) {
   switch (f.t) {
     case 'pong': st.lastPong = Date.now(); break;
+    case 'avail': setAvail(f.state); break;
     case 'sync': {
+      if (f.avail) setAvail(f.avail);
       st.offset = f.now - Date.now(); st.reqs.clear(); st.chats.clear();
       for (const s of f.sessions) {
         if (s.state === 'requested') { st.reqs.set(s.ext, { ext: s.ext, name: s.name, hint: s.hint }); continue; }
@@ -109,6 +115,8 @@ function tick() {
 }
 setInterval(tick, 500);
 
+function setAvail(s) { $('#avail').dataset.state = s; }
+document.querySelectorAll('#avail button').forEach((b) => b.addEventListener('click', () => send({ t: 'avail', state: b.dataset.s })));
 function send(f) { if (st.ws?.readyState === 1) st.ws.send(JSON.stringify(f)); }
 function connect() {
   st.conn = 'connecting'; render();

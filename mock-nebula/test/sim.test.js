@@ -161,6 +161,7 @@ test('the same client is never in two sessions at once, and new clients get rand
 });
 
 test('a client waits until the advisor has stopped typing and finished writing before it answers', async () => {
+  for (const x of mk.sessions.values()) if (x.state !== 'ended') mk.end(x, 'client', 'cleanup'); // a random client from an earlier test may hold the name
   frames.length = 0;
   mk.setBrain(async () => '{"lines":["ok i hear you"],"leave":false}');
   const ext = mk.spawn('omar');
@@ -180,5 +181,23 @@ test('a client waits until the advisor has stopped typing and finished writing b
   agent.send(JSON.stringify({ t: 'typing', ext, on: false }));
   await until('answers after the advisor finished', () => frames.filter((f) => f.t === 'msg' && f.ext === ext).length > before, 20000);
   mk.setBrain(null);
+  mk.end(mk.sessions.get(ext), 'client', 'test over');
+});
+
+test('the reader status set by the platform decides whether new requests can arrive, and every page shows it', async () => {
+  const pages = [];
+  const fake = { readyState: 1, isSite: true, send: (d) => pages.push(JSON.parse(d)) };
+  mk.agents.add(fake);
+  agent.send(JSON.stringify({ t: 'avail', state: 'PAUSED' }));
+  await until('paused', () => mk.avail === 'PAUSED');
+  assert.ok(pages.some((f) => f.t === 'avail' && f.state === 'PAUSED'), 'the page is told');
+  assert.equal(mk.spawn(), null, 'no automatic request while paused');
+  assert.throws(() => mk.spawnManual({ name: 'Nobody Home' }), /paused/);
+  assert.equal(mk.snapshot().avail, 'PAUSED');
+  agent.send(JSON.stringify({ t: 'avail', state: 'ONLINE' }));
+  await until('online', () => mk.avail === 'ONLINE');
+  const ext = mk.spawn();
+  assert.ok(ext, 'requests flow again once online');
+  mk.agents.delete(fake);
   mk.end(mk.sessions.get(ext), 'client', 'test over');
 });

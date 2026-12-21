@@ -116,7 +116,7 @@ ui.on('connection', (ws) => {
   ws.on('message', (raw) => {
     let m; try { m = JSON.parse(raw); } catch { return; }
     switch (m.cmd) {
-      case 'spawn': mk.spawn(m.persona); break;
+      case 'spawn': try { mk.spawn(m.persona); } catch { /* reader not online */ } break;
       case 'auto': mk.setAuto(m.on, m.everyMs); break;
       case 'drop': mk.drop(); break;
       case 'outage': mk.outage(m.ms ?? 15000); break;

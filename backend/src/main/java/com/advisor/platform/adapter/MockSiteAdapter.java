@@ -47,6 +47,7 @@ public class MockSiteAdapter implements ChannelAdapter {
     private final java.util.Map<String, CompletableFuture<Void>> pending = new ConcurrentHashMap<>();
 
     private volatile AdapterSink sink;
+    private volatile String availability; // what the platform last asked for; sent again whenever the channel reconnects
     private volatile WebSocket ws;
     private volatile AdapterHealth health = AdapterHealth.DOWN;
     private volatile boolean stopped;
@@ -82,6 +83,17 @@ public class MockSiteAdapter implements ChannelAdapter {
     public void accept(String ext) { send("accept", ext, null, null, null); }
     public void setTyping(String ext, boolean typing) { send("typing", ext, null, typing, null); }
     public void hangUp(String ext) { send("hangup", ext, null, null, null); }
+
+    @Override
+    public void setAvailability(String state) {
+        availability = state;
+        try {
+            WebSocket w = ws;
+            if (w != null) w.sendText(om.createObjectNode().put("t", "avail").put("state", state).toString(), true).get(2, TimeUnit.SECONDS);
+        } catch (Exception e) {
+            log.debug("availability {} will be sent when the channel is back: {}", state, e.getMessage());
+        }
+    }
     public void requestSync(String ext) {
         try {
             send("sync", ext, null, null, null);
@@ -187,6 +199,8 @@ public class MockSiteAdapter implements ChannelAdapter {
             attempts = 0;
             lastPong = System.currentTimeMillis();
             w.sendText("{\"t\":\"ping\"}", true); // LIVE is declared when the site answers, not when the socket opens
+            String a = availability;
+            if (a != null) w.sendText(om.createObjectNode().put("t", "avail").put("state", a).toString(), true);
             w.request(1);
         }
 

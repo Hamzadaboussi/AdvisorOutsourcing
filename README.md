@@ -146,3 +146,9 @@ Schema and conventions: [docs/schema.md](docs/schema.md). Local runs use an in-m
 - **One session per client.** A request from a client who is already waiting or chatting (same name, same marketplace account) is ignored by the platform, and the mock never creates one.
 - **Random moods.** When an AI plays the clients, every new client is drawn at random (name, reason, mood: easy, skeptical, hard, emotional, chatty, beginner). Over MCP, call `suggest_client` before `new_client`.
 - **Human pace.** Clients read before they answer and type about 28 words a minute (`CLIENT_WPM` changes it), with pauses between lines.
+
+
+## Status sync and automatic reply
+
+- **Marketplace status follows the advisors.** `AvailabilityService` combines the advisors' status (any online = Online, else Busy, else Paused, else Offline) and tells every channel adapter with `setAvailability`. The mock Nebula page shows it as the reader status (Online, Busy, Paused, Offline); in browser-driver mode the driver clicks those buttons like an advisor. Only an Online reader receives new requests. Chats that are already running continue.
+- **Auto reply (per chat, in the advisor app).** A switch in the chat header lets the AI answer the client as the advisor, typed at the advisor's own speed. It waits until the client stops writing, never while the advisor types, and reads again if the client wrote while it was thinking. The advisor guides it live with a free direction or quick chips; a direction applies at once (a reply not yet fully sent is restarted) and stays for later replies until removed. It stops by itself, and says why, when Claude does not answer, when the session ends, or when the client writes something serious (care comes first, with Alert supervisor). It needs Claude: there is no scripted fallback for auto replies.

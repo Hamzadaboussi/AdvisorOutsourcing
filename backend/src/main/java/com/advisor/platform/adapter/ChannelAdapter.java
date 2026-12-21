@@ -18,6 +18,8 @@ public interface ChannelAdapter {
     void sendMessage(String externalSessionId, String messageId, String text);
     void setTyping(String externalSessionId, boolean typing);
     void hangUp(String externalSessionId);
+    /** Tell the channel whether the advisors are available (ONLINE, BUSY, PAUSED or OFFLINE); only ONLINE should receive new requests. */
+    default void setAvailability(String state) {}
     AdapterHealth health();
     /** Ask the channel to report what it shows now: one chat's thread, or (null) everything. Answers arrive through the sink. */
     default void requestSync(String externalSessionId) {}

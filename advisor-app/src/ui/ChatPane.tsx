@@ -13,9 +13,9 @@ import type { HistClient } from '../net/backend';
 import { CHIPS, DECK, EMO, TPL, fillTpl } from './templates';
 import { histDate } from './History';
 import { useCoach, useStudio } from '../ai/useAssist';
+import { SENSITIVE, useAutopilot } from '../ai/useAutopilot';
 
 const RT = 60, NUDGE_MS = 30_000;
-const SENSITIVE = /(kill myself|end my life|suicid|want to die|wanna die|don'?t want to (live|be here)|hurt myself|self.?harm|no reason to live|can'?t go on|cant go on|hopeless)/i;
 const SMILE = <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="9" /><path d="M8.5 14.5c.9 1.2 2.1 1.8 3.5 1.8s2.6-.6 3.5-1.8M9 9.8v.1M15 9.8v.1" /></svg>;
 
 function Bubble({ m, tail }: { m: Msg; tail: boolean }) {
@@ -69,6 +69,8 @@ export function ChatPane({ st, s, actions, draft, setDraft, ai, onBack, duel, pa
   const setFile = (f: ClientFile) => { setFileState(f); if (saveT.current) clearTimeout(saveT.current); saveT.current = setTimeout(() => void actions.backend.saveClientFile(s.clientName, f).catch(() => {}), 600); };
   const coach = useCoach(st, s, actions, ai, file, '');
   const studio = useStudio(st, s, actions, ai, file, '', coach.out);
+  const auto = useAutopilot(st, s, actions, ai, file, draft);
+  const [guide, setGuide] = useState('');
   const open = (t: Tab) => { setTab(t); setDrawer(true); };
 
   // scroll only the message list (never the page around it), so the layout stays still
@@ -170,6 +172,7 @@ export function ChatPane({ st, s, actions, draft, setDraft, ai, onBack, duel, pa
         </button>
         <span className="grow" />
         {duel && <button className="btn" onClick={duel.toggle}>{duel.on ? 'Single chat' : 'Side by side'}</button>}
+        {!closed && <button className={`autotog${auto.on ? ' on' : ''}`} role="switch" aria-checked={auto.on} onClick={() => auto.setOn(!auto.on)} title="The AI answers this client as you. You can guide it live."><i /><span>Auto reply</span></button>}
         {!closed && <button className="hang" onClick={openEnd} aria-label={`End session with ${s.clientName}`}>{HANG}<span>End</span></button>}
         <div className="clock"><span className={`mono${!closed && left < 30000 ? ' crit' : !closed && left < 60000 ? ' low' : ''}`}>{closed ? 'Closed' : mmss(left)}</span><small>{closed ? 'session over' : 'left in pack'}</small></div>
       </header>
@@ -179,7 +182,8 @@ export function ChatPane({ st, s, actions, draft, setDraft, ai, onBack, duel, pa
         {file.rel.length > 3 && <button className="cx plain" onClick={() => open('file')}>+{file.rel.length - 3} more</button>}
         <button className="cx file" onClick={() => open('file')}>Client file</button></div>
 
-      {flagged && (
+      {auto.stopNote && <div className="crisis" role="alert"><strong>Auto reply is off</strong><span>{auto.stopNote}</span><div className="row">{flagged && <button className="btn accent" onClick={() => void actions.alertSupervisor(s.id, flagged.text)}>Alert supervisor</button>}<button className="btn" onClick={auto.clearStop}>Got it</button></div></div>}
+      {flagged && !auto.stopNote && (
         <div className="crisis" role="alert"><strong>Sensitive message</strong>
           <span>Do not predict. Acknowledge, check they are safe, and point to real support. Tell your supervisor.</span>
           <div className="row"><button className="btn accent" onClick={() => void actions.alertSupervisor(s.id, flagged.text)}>Alert supervisor</button><button className="btn" onClick={() => setFlagOff(flagged.id)}>Dismiss</button></div></div>
@@ -206,6 +210,25 @@ export function ChatPane({ st, s, actions, draft, setDraft, ai, onBack, duel, pa
       </div>
       <div className="jw"><button className="jump" hidden={away === 0} onClick={() => { atBottom.current = true; toEnd(); setAway(0); }}>↓ <b>{away}</b> new</button></div>
 
+      {auto.on && !closed && (
+        <div className="autobar" role="status">
+          <div className="arow">
+            <span className={`aph ${auto.phase}`}><i />{{
+              idle: `Auto reply is on · waiting for ${name1}`, waiting: `${name1} wrote · answering in a moment`, paused: 'Paused while you type', thinking: 'Thinking…',
+              typing: `Typing and sending${auto.left > 1 ? ` · ${auto.left} messages` : ''}`, off: '',
+            }[auto.phase]}</span>
+            <small className="muted">{auto.live === null ? '' : auto.live ? 'Claude' : 'scripted fallback'}</small>
+            <span className="grow" />
+            <button className="btn" onClick={() => auto.setOn(false)}>Take over</button>
+          </div>
+          {auto.steers.length > 0 && <div className="achips">{auto.steers.map((x, i) => <span key={i} className="achip">{x}<button aria-label="Remove this direction" onClick={() => auto.dropSteer(i)}>×</button></span>)}</div>}
+          <form className="aguide" onSubmit={(e) => { e.preventDefault(); if (guide.trim()) { auto.steer(guide); setGuide(''); } }}>
+            <input value={guide} onChange={(e) => setGuide(e.target.value)} placeholder="Guide it live: ask about his job, be warmer, wrap up…" aria-label="Guide the automatic reply" />
+            <button className="btn ai" type="submit" disabled={!guide.trim()}>Guide</button>
+          </form>
+          <div className="aquick">{['Warmer', 'Shorter', 'Ask a question', 'Offer a tarot spread', 'Wrap up gently'].map((q) => <button key={q} type="button" className="mchip" onClick={() => auto.steer(q)}>{q}</button>)}</div>
+        </div>
+      )}
       {queue > 0 && <div className="oqb"><span>Typing and sending · <b>{queue} more message{queue > 1 ? 's' : ''}</b></span><button className="btn" onClick={() => { stopRef.current.stopped = true; }}>Stop</button></div>}
       <div className={`live${waitingSince || youTyping ? ' on' : ''}`} data-lvl={lvl}>
         <span className="lw">{waitingSince ? `${name1} is waiting · ${mmss(waitMs)}` : ''}</span>

@@ -53,7 +53,7 @@
   <div class="typing" id="typing"></div>
 </main>
 <aside class="right">
-  <div><span id="agent" class="pill bad">platform: not connected</span></div>
+  <div><span id="agent" class="pill bad">platform: not connected</span> <span id="availpill" class="pill ok">reader: online</span></div>
   <h2>Send a client</h2>
   <div class="grid" id="spawn"></div>
   <label><input type="checkbox" id="auto"> Keep sending clients</label>
@@ -109,6 +109,7 @@ function render() {
   const a = $('agent');
   a.textContent = state.outageMs > 0 ? 'site down ' + fmt(state.outageMs) : state.agentConnected ? 'platform: connected' : 'platform: not connected';
   a.className = 'pill ' + (state.outageMs > 0 ? 'warn' : state.agentConnected ? 'ok' : 'bad');
+  const v = $('availpill'); v.textContent = 'reader: ' + (state.avail ?? 'ONLINE').toLowerCase() + (state.avail === 'ONLINE' ? '' : ' (no new requests)'); v.className = 'pill ' + (state.avail === 'ONLINE' ? 'ok' : state.avail === 'OFFLINE' ? 'bad' : 'warn');
   if (!$('spawn').children.length) $('spawn').innerHTML = state.personas.map((p) => `<button data-p="${p.id}">${p.name}<br><span class="meta">${p.temper}</span></button>`).join('');
   $('auto').checked = state.chaos.autoSpawn;
   $('mute').classList.toggle('on', state.chaos.muted);

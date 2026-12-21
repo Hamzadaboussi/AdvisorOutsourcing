@@ -17,6 +17,7 @@ export class Marketplace extends EventEmitter {
     this.speed = speed;
     this.packMs = packMs;
     this.clientWpm = clientWpm;
+    this.avail = 'ONLINE';
     this.seq = 0;
     this.sessions = new Map();
     this.agents = new Set();
@@ -84,7 +85,19 @@ export class Marketplace extends EventEmitter {
     return free.length ? PERSONAS[pick(free)] : null;
   }
 
+  /** The reader's availability on the marketplace: only Online receives new requests. The platform sets it; every page shows it. */
+  setAvail(state) {
+    if (!['ONLINE', 'BUSY', 'PAUSED', 'OFFLINE'].includes(state) || state === this.avail) return;
+    this.avail = state;
+    this.rawSites({ t: 'avail', state });
+    this.changed();
+  }
+
   spawn(personaId, custom = null, manual = false) {
+    if (this.avail !== 'ONLINE') {
+      if (manual || custom) throw new Error(`the reader is ${this.avail.toLowerCase()} on the marketplace, so no request can arrive; the advisor must go online first`);
+      return null;
+    }
     const persona = custom ?? (personaId && PERSONAS[personaId]) ?? this.freshPersona();
     if (!persona) return null;
     if (this.busyNames().has(persona.name.trim().toLowerCase())) {
@@ -129,6 +142,7 @@ export class Marketplace extends EventEmitter {
     this.stats.fromAgent++;
     if (f.t === 'ping') return this.chaos.muted ? null : this.rawAgent({ t: 'pong' });
     if (f.t === 'sync') return this.answerSync(f.ext);
+    if (f.t === 'avail') return this.setAvail(f.state);
     const s = this.sessions.get(f.ext);
     if (!s) return;
     if (f.t === 'accept' && s.state === 'requested') return this.begin(s);
@@ -337,7 +351,7 @@ export class Marketplace extends EventEmitter {
       this.chaos.latencyMs > 0 && f.t !== 'ping' ? setTimeout(run, this.chaos.latencyMs) : run();
     });
     this.outbox.length = 0; // the sync below already contains everything that happened meanwhile
-    this.rawAgent({ t: 'sync', now: this.now(), sessions: [...this.sessions.values()].slice(-20).map((x) => ({
+    this.rawAgent({ t: 'sync', now: this.now(), avail: this.avail, sessions: [...this.sessions.values()].slice(-20).map((x) => ({
       ext: x.ext, name: x.name, hint: x.persona.opening[0].join(' '), state: x.state, endedBy: x.endedBy,
       endAt: x.endAt, clientTyping: x.clientTyping, transcript: x.transcript.slice(-120),
     })) }, ws);
@@ -390,7 +404,7 @@ export class Marketplace extends EventEmitter {
 
   snapshot() {
     return {
-      now: this.now(), speed: this.speed, packMs: this.packMs,
+      now: this.now(), speed: this.speed, packMs: this.packMs, avail: this.avail,
       agentConnected: this.agents.size, outageMs: Math.max(0, this.chaos.outageUntil - this.now()),
       chaos: this.chaos, stats: { ...this.stats, outbox: this.outbox.length },
       personas: ORDER.map((id) => ({ id, name: PERSONAS[id].name, temper: PERSONAS[id].temper })),

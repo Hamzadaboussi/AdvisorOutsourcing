@@ -17,6 +17,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const SNAP = () => ({
   conn: document.querySelector('#conn')?.dataset.state ?? 'none',
+  avail: document.querySelector('#avail')?.dataset.state ?? '',
   requests: [...document.querySelectorAll('.request')].map((r) => ({ ext: r.dataset.ext, name: r.querySelector('.name')?.textContent.trim(), hint: r.querySelector('.hint')?.textContent.trim() })),
   chats: [...document.querySelectorAll('.chat')].map((c) => ({
     ext: c.dataset.ext, state: c.dataset.state, endedBy: c.dataset.endedBy, endAt: Number(c.dataset.endAt) || 0,
@@ -91,8 +92,16 @@ export class Driver {
         case 'send': await this.sendMessage(f, ws); break;
         case 'typing': await this.typing(f.ext, f.on); break;
         case 'hangup': this.hungUp.add(f.ext); void this.hangUp(f.ext); break;
+        case 'avail': this.wantAvail = f.state; await this.applyAvail(); break;
       }
     } catch (e) { console.error('frame failed', f.t, e.message); }
+  }
+
+  /** The platform's availability is set on the page the way an advisor would: by clicking the status buttons. */
+  async applyAvail() {
+    if (!this.wantAvail) return;
+    const s = this.wantAvail;
+    await this.page.evaluate((st) => { const a = document.querySelector('#avail'); if (!a || a.dataset.state === st) return; a.querySelector(`[data-s="${st}"]`)?.click(); }, s).catch(() => {});
   }
 
   /** What the page shows right now, so the platform can compare it with its own history. */
@@ -172,6 +181,7 @@ export class Driver {
         this.snapAt = Date.now();
         this.diff(snap);
         this.prev = snap;
+        if (this.wantAvail && snap.conn === 'live' && snap.avail !== this.wantAvail && Date.now() - (this.availAt ?? 0) > 1500) { this.availAt = Date.now(); void this.applyAvail(); }
         if (snap.conn === 'live') this.unhealthySince = 0;
         else if (!this.unhealthySince) this.unhealthySince = Date.now();
         else if (Date.now() - this.unhealthySince > 400) for (const w of this.adapters) w.close(1013, 'page not live');
