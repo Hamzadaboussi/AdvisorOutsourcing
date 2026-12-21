@@ -20,11 +20,19 @@ export function buildServer(baseUrl) {
       'You play paying clients of a chat marketplace (psychic / astrology readings) for a TEST. Each client has a name, a reason they came and a mood. ' +
       'Write like real people in these chats: short lines, lowercase, little punctuation, an occasional typo, one thought per message. Never reveal that you are an AI. ' +
       'Typical loop: new_client, then wait_for_advisor (blocks until the advisor writes), then say with one to three short lines, repeat until the chat ends or you hang up. ' +
-      'Vary behaviour on purpose to stress the system: be skeptical, go quiet, change topic, get angry, ask for a refund, leave mid-sentence.',
+      'Vary behaviour on purpose to stress the system: be skeptical, go quiet, change topic, get angry, ask for a refund, leave mid-sentence. ' +
+      'Do NOT fall into a pattern such as "first an easy client, then a hard one": call suggest_client before every new_client and play exactly the mood it gives you, so moods come out random. ' +
+      'A client name can only be in one session at a time: never create a client whose name is waiting or chatting. ' +
+      'Take your time like a person: read what the advisor wrote, answer in 1 to 2 short lines, not three, and do not answer instantly; the platform adds typing time, so never rush to send more lines.',
   });
 
+  server.registerTool('suggest_client', {
+    description: 'Draws a random new client (name, mood, reason, first message) whose name is not in a session. Call it before new_client and play that mood for the whole chat.',
+    inputSchema: {},
+  }, run(() => call('GET', '/api/clients/suggest')));
+
   server.registerTool('new_client', {
-    description: 'Create a client who asks for a session. The first message is what the advisor sees on the request. It becomes a chat once an advisor accepts.',
+    description: 'Create a client who asks for a session (fails if that name is already waiting or chatting). The first message is what the advisor sees on the request. It becomes a chat once an advisor accepts.',
     inputSchema: { name: z.string().describe('first name, e.g. Sami'), message: z.string().describe('the first thing they write, e.g. "hi i need help with my job"'), then: z.array(z.string()).optional().describe('further lines sent right after the chat starts') },
   }, run(async ({ name, message, then }) => call('POST', '/api/clients', { name, message, then })));
 

@@ -140,3 +140,22 @@ test('what the advisor writes shows on every open Nebula page, not only on the o
   await until('echo on the other page', () => site.some((f) => f.t === 'advmsg' && f.ext === ext && f.text === 'hello from the advisor' && f.cid === 'c-echo-1'));
   page.close();
 });
+
+test('the same client is never in two sessions at once, and new clients get random moods', async () => {
+  const a = mk.spawn('sami');
+  assert.ok(a, 'first Sami is created');
+  assert.equal(mk.spawn('sami'), null, 'a second Sami while the first is waiting is refused');
+  assert.throws(() => mk.spawnManual({ name: 'Sami', hint: 'hi' }), /already waiting or in a chat/);
+  mk.kill(a, true);
+  const names = new Set(); const moods = new Set();
+  mk.setBrain(async () => '{"lines":["ok"],"leave":false}');
+  for (let i = 0; i < 8; i++) {
+    const ext = mk.spawn();
+    assert.ok(ext, 'a free client is drawn');
+    const s = mk.sessions.get(ext);
+    assert.ok(!names.has(s.name), `${s.name} is not used twice at once`);
+    names.add(s.name); moods.add(s.persona.id);
+  }
+  assert.ok(moods.size >= 3, `moods vary (${[...moods].join(', ')})`);
+  mk.setBrain(null);
+});

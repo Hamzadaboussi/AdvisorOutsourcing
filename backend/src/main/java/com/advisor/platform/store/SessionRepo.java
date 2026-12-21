@@ -63,6 +63,13 @@ public class SessionRepo {
                 .params(accountId, externalId).query(SessionRepo::map).optional();
     }
 
+    /** A session that is still running (requested or in chat) with the same client on the same marketplace account. */
+    public Optional<Sess> findOpenClient(String accountId, String clientName) {
+        return jdbc.sql("SELECT * FROM session_full WHERE account_id = ? AND lower(trim(client_name)) = lower(trim(?)) "
+                        + "AND state IN ('OFFERED','ACTIVE') ORDER BY offered_at DESC LIMIT 1")
+                .params(accountId, clientName).query(SessionRepo::map).optional();
+    }
+
     /** The newest session of an external id, finished or not. */
     public Optional<Sess> findLatest(String accountId, String externalId) {
         return jdbc.sql("SELECT * FROM session_full WHERE account_id = ? AND external_id = ? ORDER BY offered_at DESC LIMIT 1")

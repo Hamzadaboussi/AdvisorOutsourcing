@@ -139,3 +139,8 @@ The advisor app has the coach bar, the Coach tab and the AI studio. They send th
 ## Storage
 
 Schema and conventions: [docs/schema.md](docs/schema.md). Local runs use an in-memory database. For a permanent one set `DB_URL`, `DB_USER`, `DB_PASSWORD` (a `jdbc:postgresql://...` URL). In the hosted run add the repository secret `DATABASE_URL` with the `postgresql://user:password@host/dbname?sslmode=require` string from your database host; the workflow converts it. Without it, data is lost when the run ends.
+
+## Clients: one at a time, human pace, mixed moods
+- **One session per client.** A request from a client who is already waiting or chatting (same name, same marketplace account) is ignored by the platform, and the mock never creates one.
+- **Random moods.** When an AI plays the clients, every new client is drawn at random (name, reason, mood: easy, skeptical, hard, emotional, chatty, beginner). Over MCP, call `suggest_client` before `new_client`.
+- **Human pace.** Clients read before they answer and type about 28 words a minute (`CLIENT_WPM` changes it), with pauses between lines.

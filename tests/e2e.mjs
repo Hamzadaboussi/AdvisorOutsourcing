@@ -84,11 +84,13 @@ async function run() {
   const clientSent = new Map();
   mk.toAgent = (fr) => { if (fr.t === 'msg') clientSent.set(fr.text + '|' + fr.ext, performance.now()); return origTo(fr); };
 
+  // the same client is never in two sessions at once: close a leftover one of the same persona before the next scenario starts
+  const spawnFresh = (id) => { for (const x of mk.sessions.values()) if ((x.state === 'requested' || x.state === 'active') && x.persona.id === id) mk.end(x, 'client', 'next scenario'); return mk.spawn(id); };
   let sid, ext;
   for (let i = 0; i < 4; i++) {
     const m = a.mark();
     const t0 = performance.now();
-    ext = mk.spawn('sami');
+    ext = spawnFresh('sami');
     const off = await until('offer', () => a.find('request_offered', () => true, m));
     offerLat.push(off.rt - t0);
     sid = off.sessionId;
@@ -120,11 +122,12 @@ async function run() {
   // 1b. a client message that never reaches us on the wire is found by comparing with the page
   {
     const m = a.mark();
-    ext = mk.spawn('sami');
+    ext = spawnFresh('sami');
     sid = (await until('offer', () => a.find('request_offered', () => true, m))).sessionId;
     await a.cmd({ cmd: 'claim', sessionId: sid });
     await until('opening lines', () => a.frames.slice(m).filter((f) => f.type === 'message_in').length >= 2, 20000);
-    await sleep(1500); // let the scripted lines finish
+    await sleep(1500); // let the scripted lines finish (they are typed at a human pace now)
+    for (let i = 0; i < 300 && mk.sessions.get(ext)?.replying; i++) await sleep(100);
     mk.setChaos({ bufferWhileDown: false }); // anything said while we are cut off is simply lost
     mk.outage(1200);
     await sleep(200);
@@ -142,7 +145,7 @@ async function run() {
   // 2. a dropped connection: messages are held and flushed in order
   {
     const m = a.mark();
-    ext = mk.spawn('generic');
+    ext = spawnFresh('generic');
     const off = await until('offer', () => a.find('request_offered', () => true, m));
     sid = off.sessionId;
     await a.cmd({ cmd: 'claim', sessionId: sid });
@@ -181,7 +184,7 @@ async function run() {
   // 4. the site stays down longer than the grace period: the live session is closed with a clear reason
   {
     const m = a.mark();
-    ext = mk.spawn('sami');
+    ext = spawnFresh('sami');
     sid = (await until('offer', () => a.find('request_offered', () => true, m))).sessionId;
     await a.cmd({ cmd: 'claim', sessionId: sid });
     mk.outage(9000);
@@ -194,7 +197,7 @@ async function run() {
   // 5. backend restart mid-session: clocks come back from the database, the advisor replays what it missed
   {
     const m = a.mark();
-    ext = mk.spawn('sami');
+    ext = spawnFresh('sami');
     sid = (await until('offer', () => a.find('request_offered', () => true, m))).sessionId;
     const c = await a.cmd({ cmd: 'claim', sessionId: sid });
     const endAt = Date.parse(c.data.endAt);

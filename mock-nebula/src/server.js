@@ -2,6 +2,7 @@ import { brainFromEnv } from './brain.js';
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, dirname } from 'node:path';
+import { randomPersona } from './personas.js';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { Marketplace } from './sim.js';
@@ -11,7 +12,7 @@ const PORT = Number(process.env.PORT ?? 4000);
 const mk = new Marketplace({
   speed: Number(process.env.SIM_SPEED ?? 1),
   packMs: Number(process.env.PACK_MS ?? 300_000),
-  clientWpm: Number(process.env.CLIENT_WPM ?? 45),
+  clientWpm: Number(process.env.CLIENT_WPM ?? 28),
 });
 
 const brain = brainFromEnv();
@@ -34,6 +35,11 @@ async function directorApi(req, res, url) {
     if (parts.length === 2 && req.method === 'POST') {
       const b = await readBody(req);
       json(res, 200, { ext: mk.spawnManual({ name: b.name, hint: b.message ?? b.hint, opening: b.then ?? [] }) });
+      return true;
+    }
+    if (parts.length === 3 && parts[2] === 'suggest' && req.method === 'GET') {
+      const p = randomPersona(mk.busyNames());
+      json(res, p ? 200 : 409, p ? { name: p.name, mood: p.temper, reason: p.hint, firstMessage: p.opening[0].join(' ') } : { error: 'every name is in a session right now' });
       return true;
     }
     const ext = parts[2];

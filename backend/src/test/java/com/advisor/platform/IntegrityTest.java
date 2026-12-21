@@ -47,7 +47,7 @@ class IntegrityTest {
 
     private String offerTo(WsClient advisor, String ext) {
         int seen = advisor.all("request_offered").size();
-        channel.sink.offer(ext, "Sami", "asks about work");
+        channel.sink.offer(ext, "Sami " + ext, "asks about work");
         return advisor.waitForNew("request_offered", seen, 2000).path("sessionId").asText();
     }
 

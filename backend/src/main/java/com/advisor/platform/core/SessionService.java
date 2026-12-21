@@ -72,6 +72,12 @@ public class SessionService {
     public Sess offer(String accountId, String externalId, String clientName, String hint) {
         var existing = repo.findOpen(accountId, externalId);
         if (existing.isPresent()) return existing.get(); // a repeated offer from the channel is not a new request
+        // never two sessions with the same client at once: a second request from a client who is already waiting or chatting is dropped
+        var sameClient = repo.findOpenClient(accountId, clientName);
+        if (sameClient.isPresent()) {
+            log.info("request {} from {} ignored: already {} with this client ({})", externalId, clientName, sameClient.get().state(), sameClient.get().id());
+            return sameClient.get();
+        }
         Instant now = clock.instant();
         Sess s = new Sess("s-" + UUID.randomUUID().toString().substring(0, 8), accountId, externalId, clientName,
                 hint, "OFFERED", null, now, now.plusMillis(props.offerMs()), null, null, props.packMs(), null, null);

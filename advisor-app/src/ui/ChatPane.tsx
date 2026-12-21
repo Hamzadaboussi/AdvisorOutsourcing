@@ -168,12 +168,13 @@ export function ChatPane({ st, s, actions, draft, setDraft, ai, onBack, duel, pa
       )}
 
       <div className="msgs" ref={msgsRef} onScroll={scrolled}>
+        {closed ? <div className="sep">Session with {name1} closed · {hhmm(s.startedAt)}. The conversation is not shown here.</div> : <>
         <div className="sep new">New paid session · {hhmm(s.startedAt)}</div>
         {items.map((m, i) => {
           if (m.dir === 'sys') return <div key={m.id} className="sep">{m.text}</div>;
           const nx = items.slice(i + 1).find((x) => x.dir !== 'sys');
           return <Bubble key={m.id} m={m} tail={!nx || nx.dir !== m.dir} />;
-        })}
+        })}</>}
         <div className={`typrow${s.typing ? ' on' : ''}`}><div><div className="b in tail"><div className="dots" aria-label="Typing"><span /><span /><span /></div></div></div></div>
         <div ref={endRef} />
       </div>

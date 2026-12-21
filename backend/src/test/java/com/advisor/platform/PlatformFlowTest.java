@@ -39,8 +39,25 @@ class PlatformFlowTest {
     /** Offers a request and returns the sessionId as seen by the given advisor. */
     private String offerTo(WsClient advisor, String ext) {
         int seen = advisor.all("request_offered").size();
-        channel.sink.offer(ext, "Sami", "asks about work");
+        channel.sink.offer(ext, "Sami " + ext, "asks about work");
         return advisor.waitForNew("request_offered", seen, 2000).path("sessionId").asText();
+    }
+
+    @Test
+    void theSameClientNeverHasTwoSessionsAtOnce() throws Exception {
+        WsClient a = online("tok-amira");
+        String ext1 = ext();
+        int seen = a.all("request_offered").size();
+        channel.sink.offer(ext1, "Twin Client", "first request");
+        String sid = a.waitForNew("request_offered", seen, 2000).path("sessionId").asText();
+        // the same client asks again while the first request is still open: it is not a second session
+        channel.sink.offer(ext(), "twin client ", "second request");
+        Thread.sleep(300);
+        assertThat(a.all("request_offered").size()).isEqualTo(seen + 1);
+        a.cmd("{\"cmd\":\"claim\",\"sessionId\":\"" + sid + "\"}");
+        channel.sink.offer(ext(), "Twin Client", "third request while chatting");
+        Thread.sleep(300);
+        assertThat(a.all("request_offered").size()).isEqualTo(seen + 1);
     }
 
     @Test

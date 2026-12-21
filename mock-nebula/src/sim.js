@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events';
-import { PERSONAS, ORDER } from './personas.js';
+import { PERSONAS, ORDER, randomPersona } from './personas.js';
 import { briefOf, buildPrompt, parseAnswer } from './brain.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -12,7 +12,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  * Everything that can go wrong on a real site can be switched on from `chaos`.
  */
 export class Marketplace extends EventEmitter {
-  constructor({ speed = 1, packMs = 300_000, clientWpm = 45 } = {}) {
+  constructor({ speed = 1, packMs = 300_000, clientWpm = 28 } = {}) {
     super();
     this.speed = speed;
     this.packMs = packMs;
@@ -71,8 +71,26 @@ export class Marketplace extends EventEmitter {
     };
   }
 
+  /** Names of clients who are waiting or chatting right now: the same client never has two sessions at once. */
+  busyNames() {
+    return new Set([...this.sessions.values()].filter((x) => x.state === 'requested' || x.state === 'active').map((x) => x.name.trim().toLowerCase()));
+  }
+
+  /** A new client who is not in a session yet, with a mood drawn at random (never "first easy, second hard"). null when nobody is free. */
+  freshPersona() {
+    const busy = this.busyNames();
+    if (this.brain) return randomPersona(busy);
+    const free = ORDER.filter((id) => !busy.has(PERSONAS[id].name.toLowerCase()) && id !== 'generic');
+    return free.length ? PERSONAS[pick(free)] : null;
+  }
+
   spawn(personaId, custom = null, manual = false) {
-    const persona = custom ?? PERSONAS[personaId] ?? PERSONAS[pick(ORDER)];
+    const persona = custom ?? (personaId && PERSONAS[personaId]) ?? this.freshPersona();
+    if (!persona) return null;
+    if (this.busyNames().has(persona.name.trim().toLowerCase())) {
+      if (manual || custom) throw new Error(`a client named ${persona.name} is already waiting or in a chat; use another name`);
+      return null;
+    }
     const ai = !!this.brain && !manual;
     if (ai) manual = true; // the script stays silent; the brain writes
     const ext = `c-${++this.seq}`;
@@ -166,7 +184,7 @@ export class Marketplace extends EventEmitter {
       this.playLines(s, [[pick(['wait', 'what do you mean', 'hmm', 'ok but'])]], 0);
     }
     clearTimeout(s.quiet);
-    if (s.ai) { s.nudges = 0; s.quiet = setTimeout(() => this.aiRespond(s, false), this.t(1800)); }
+    if (s.ai) { s.nudges = 0; s.quiet = setTimeout(() => this.aiRespond(s, false), this.t(2500 + Math.min(text.length, 240) * 25)); } // a person reads before answering
     else if (!s.manual) s.quiet = setTimeout(() => this.clientRespond(s), this.t(1500));
     this.changed();
   }
@@ -241,13 +259,13 @@ export class Marketplace extends EventEmitter {
     if (s.replying) return;
     s.replying = true;
     try {
-      await sleep(this.t(firstDelayMs + rnd(300, 900)));
+      await sleep(this.t(firstDelayMs + rnd(1200, 3500))); // reading and thinking
       for (const [text] of lines) {
         if (s.state !== 'active') break;
         s.clientTyping = true;
         this.toAgent({ t: 'typing', ext: s.ext, on: true });
         this.changed();
-        await sleep(this.t(Math.min(4000, Math.max(450, (text.length / (this.clientWpm * 5 / 60)) * 1000))));
+        await sleep(this.t(Math.min(9000, Math.max(1500, (text.length / (this.clientWpm * 5 / 60)) * 1000 * rnd(0.85, 1.3)))));
         if (s.state !== 'active') break;
         s.clientTyping = false;
         this.toAgent({ t: 'typing', ext: s.ext, on: false });
@@ -255,7 +273,7 @@ export class Marketplace extends EventEmitter {
         const n = s.transcript.filter((m) => m.from === 'client').length; // place in the site's own thread
         this.toAgent({ t: 'msg', ext: s.ext, text, n, ts: new Date().toISOString() });
         this.changed();
-        await sleep(this.t(rnd(250, 700)));
+        await sleep(this.t(rnd(900, 2800))); // a pause before the next line
       }
     } finally {
       s.clientTyping = false;

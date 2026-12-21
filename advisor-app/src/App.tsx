@@ -42,7 +42,7 @@ function Workspace({ token, onFail }: { token: string; onFail: (m: string) => vo
 
   type View = { type: 'dash' } | { type: 'session'; id: string } | { type: 'history'; cid: string };
   const [view, setView] = useState<View>({ type: 'dash' });
-  const [duel, setDuel] = useState(false);
+  const [single, setSingle] = useState(false); // side by side is the default; this is the advisor's choice to look at one chat
   const [stats, setStats] = useState<Stats | null>(null);
   const [history, setHistory] = useState<HistClient[]>([]);
   const [q, setQ] = useState('');
@@ -60,11 +60,12 @@ function Workspace({ token, onFail }: { token: string; onFail: (m: string) => vo
     if (st.selected && st.selected !== lastSel.current && st.sessions[st.selected]) { setView({ type: 'session', id: st.selected }); setPanel('chat'); }
     lastSel.current = st.selected;
   }, [st.selected, st.sessions]);
-  useEffect(() => { if (liveList.length < 2) setDuel(false); }, [liveList.length]);
+  useEffect(() => { if (liveList.length < 2) setSingle(false); }, [liveList.length]);
+  const duel = !single && liveList.length >= 2;
 
   const selId = view.type === 'session' ? view.id : null;
   const sel = selId ? st.sessions[selId] : undefined;
-  const ids = !sel ? [] : duel && liveList.length >= 2 ? liveList.slice(0, 2).map((x) => x.id) : [sel.id];
+  const ids = !sel ? [] : duel && sel.state === 'ACTIVE' ? [sel.id, ...liveList.filter((x) => x.id !== sel.id).slice(0, 1).map((x) => x.id)].sort((a, b) => liveList.findIndex((x) => x.id === a) - liveList.findIndex((x) => x.id === b)) : [sel.id];
   const pick = (id: string) => { store.dispatch({ type: 'select', id }); setView({ type: 'session', id }); setPanel('chat'); };
   const live = liveList.length;
   const conn = st.channel;
@@ -91,7 +92,7 @@ function Workspace({ token, onFail }: { token: string; onFail: (m: string) => vo
           <div className={`panes${ids.length > 1 ? ' duel' : ''}`}>
             {ids.map((id, i) => (
               <ChatPane key={id} st={st} s={st.sessions[id]} actions={actions} draft={drafts[id] ?? ''} setDraft={(v) => setDrafts((d) => ({ ...d, [id]: v }))} ai={ai}
-                past={history.find((h) => h.client.toLowerCase() === st.sessions[id].clientName.toLowerCase())} openHist={() => { setView({ type: 'history', cid: st.sessions[id].clientName }); }} onBack={() => setPanel('queue')} duel={liveList.length >= 2 && i === 0 ? { on: duel, toggle: () => setDuel(!duel) } : undefined} />
+                past={history.find((h) => h.client.toLowerCase() === st.sessions[id].clientName.toLowerCase())} openHist={() => { setView({ type: 'history', cid: st.sessions[id].clientName }); }} onBack={() => setPanel('queue')} duel={liveList.length >= 2 && i === 0 && sel.state === 'ACTIVE' ? { on: duel, toggle: () => setSingle(duel) } : undefined} />
             ))}
           </div>
         ) : null)}
