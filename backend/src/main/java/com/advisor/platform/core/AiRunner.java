@@ -28,6 +28,7 @@ public class AiRunner {
     private final boolean enabled;
     private final String command;
     private final String model;
+    private final String fastModel;
     private final int timeoutSeconds;
     private final int perMinute;
     private final Semaphore slots;
@@ -36,12 +37,14 @@ public class AiRunner {
     public AiRunner(@Value("${advisor.ai.enabled:#{systemEnvironment['CLAUDE_CODE_OAUTH_TOKEN'] != null}}") boolean enabled,
                     @Value("${advisor.ai.command:claude}") String command,
                     @Value("${advisor.ai.model:sonnet}") String model,
+                    @Value("${advisor.ai.fast-model:haiku}") String fastModel,
                     @Value("${advisor.ai.timeout-seconds:75}") int timeoutSeconds,
                     @Value("${advisor.ai.per-minute:20}") int perMinute,
                     @Value("${advisor.ai.concurrency:4}") int concurrency) {
         this.enabled = enabled;
         this.command = command;
         this.model = model;
+        this.fastModel = fastModel;
         this.timeoutSeconds = timeoutSeconds;
         this.perMinute = perMinute;
         this.slots = new Semaphore(concurrency);
@@ -50,7 +53,10 @@ public class AiRunner {
     public boolean available() { return enabled; }
     public String model() { return model; }
 
-    public String complete(String advisorId, String prompt) {
+    public String complete(String advisorId, String prompt) { return complete(advisorId, prompt, false); }
+
+    /** fast = the quicker model, for live chat where a reply must not make the client wait. */
+    public String complete(String advisorId, String prompt, boolean fast) {
         if (!enabled) throw new AiException(503, "the AI is not connected on this server");
         if (prompt == null || prompt.isBlank()) throw new AiException(400, "empty prompt");
         if (prompt.length() > 24_000) throw new AiException(413, "prompt too long");
@@ -62,7 +68,7 @@ public class AiRunner {
             throw new AiException(503, "interrupted");
         }
         try {
-            return run(prompt);
+            return run(prompt, fast ? fastModel : model);
         } finally {
             slots.release();
         }
@@ -78,9 +84,9 @@ public class AiRunner {
         }
     }
 
-    private String run(String prompt) {
+    private String run(String prompt, String useModel) {
         List<String> cmd = new ArrayList<>(List.of(command.split(" ")));
-        if (command.equals("claude")) cmd.addAll(List.of("-p", "--model", model, "--tools", "", "--no-session-persistence", "--output-format", "text"));
+        if (command.equals("claude")) cmd.addAll(List.of("-p", "--model", useModel, "--tools", "", "--no-session-persistence", "--output-format", "text"));
         try {
             Process p = new ProcessBuilder(cmd).redirectErrorStream(false).start();
             p.getOutputStream().write(prompt.getBytes(StandardCharsets.UTF_8));

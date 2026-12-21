@@ -10,10 +10,9 @@ import { History } from './ui/History';
 import { ranked } from './state/reducer';
 import { ChatPane } from './ui/ChatPane';
 import { Login } from './ui/Login';
-import { PresenceBar } from './ui/PresenceBar';
 import { RequestAlert } from './ui/RequestAlert';
 import { Toasts } from './ui/Toasts';
-import { Brand } from './ui/Brand';
+import { TopBar } from './ui/TopBar';
 import { AiSettings } from './ui/AiSettings';
 import { setPrefs } from './ai/prefs';
 
@@ -84,6 +83,7 @@ function Workspace({ token, onFail }: { token: string; onFail: (m: string) => vo
     } else ids = [sel.id];
   }
   const pick = (id: string) => { store.dispatch({ type: 'select', id }); setView({ type: 'session', id }); setPanel('chat'); };
+  const signOut = () => { sessionStorage.removeItem('advisor_token'); localStorage.removeItem('advisor_token'); location.reload(); };
   const live = liveList.length;
   const conn = st.channel;
   const waiting = st.offers.length;
@@ -93,11 +93,9 @@ function Workspace({ token, onFail }: { token: string; onFail: (m: string) => vo
     <div id="app" data-panel={panel} data-pres={st.presence.toLowerCase()}>
       {st.link !== 'live' && <div className="linkbar">{st.link === 'connecting' ? 'Connecting to the platform…' : 'Connection to the platform lost. Reconnecting… what you write is kept.'}</div>}
       {st.link === 'live' && conn !== 'LIVE' && <div className="linkbar">{conn === 'RECOVERING' ? 'Reconnecting to the marketplace… your chats are kept.' : 'The marketplace is not connected. New requests cannot arrive until it is back.'}</div>}
+      <TopBar st={st} actions={actions} onAi={() => setAiSet(true)} onSignOut={signOut} />
       <aside id="side" aria-label="Chats">
         <div className="sh">
-          <PresenceBar st={st} actions={actions} />
-          <div className="r"><Brand /><span className="grow" />
-            <button className="btn sm" onClick={() => setAiSet(true)} title="AI settings">AI</button><button className="btn sm" onClick={() => { sessionStorage.removeItem('advisor_token'); localStorage.removeItem('advisor_token'); location.reload(); }}>Sign out</button></div>
           <input className="search" type="search" placeholder="Search clients" aria-label="Search clients" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
         <ChatList st={st} select={pick} q={q} view={view} goDash={() => { setView({ type: 'dash' }); setPanel('chat'); }} history={history} stats={stats} openHist={(c) => { setView({ type: 'history', cid: c }); setPanel('chat'); }} />

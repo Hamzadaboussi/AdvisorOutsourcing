@@ -103,7 +103,7 @@ export function Dashboard({ st, actions, stats, name }: { st: State; actions: Ac
   return (
     <div className="dash anim" ref={ref}>
       <div className="dh"><div><h1>{greet}, {name}</h1><p>{new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</p></div></div>
-      <div className={`dcard go${on ? ' on' : ''}`}><span className="dot" /><div className="grow"><strong>{label}</strong>
+      <div className={`dcard go p-${st.presence.toLowerCase()}${on ? ' on' : ''}`}><span className="dot" /><div className="grow"><strong>{label}</strong>
         <div className="muted">{on ? 'New paid sessions arrive as full-screen alerts. Stay on any screen.' : 'Go online to start receiving requests.'}</div>
         <div className={`small aistat ${ai?.available ? 'live' : 'script'}`}>{ai == null ? 'Checking AI…' : ai.available ? `AI live with Claude${ai.model ? ' · ' + ai.model : ''} · ${aiCountToday(0)} answers today` : 'AI: scripted fallback, Claude is not available right now'}</div></div>
         <button className={`btn ${on ? '' : 'brand big'}`} onClick={() => void actions.setPresence(on ? 'OFFLINE' : 'ONLINE')}>{on ? 'Go offline' : 'Go online'}</button></div>

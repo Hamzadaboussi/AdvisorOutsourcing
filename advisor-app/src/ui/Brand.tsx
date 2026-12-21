@@ -8,9 +8,9 @@ export function Mark({ size = 28 }: { size?: number }) {
   );
 }
 
-export function Brand({ sub = 'Advisor desk', size = 28 }: { sub?: string | null; size?: number }) {
+export function Brand({ sub = 'Advisor desk', size = 28, dark = false }: { sub?: string | null; size?: number; dark?: boolean }) {
   return (
-    <span className="brand">
+    <span className={`brand${dark ? ' dark' : ''}`}>
       <Mark size={size} />
       <span className="bt"><b>Psychotherapy</b>{sub && <small>{sub}</small>}</span>
     </span>

@@ -19,9 +19,9 @@ You may leave when you are satisfied, annoyed or out of time.
 Reply with ONLY a JSON object, no other text: {"lines": ["first message", "optional second", "optional third"], "leave": false}
 "lines" has 1 to 3 short messages. Set "leave" true only if you hang up after those lines (lines may be empty then).`;
 
-export function buildPrompt({ brief, transcript, secondsLeft, silent }) {
+export function buildPrompt({ brief, transcript, secondsLeft, silent, cutIn }) {
   const chat = transcript.length ? transcript.map((m) => `${m.from === 'advisor' ? 'ADVISOR' : 'YOU'}: ${m.text}`).join('\n') : '(nothing yet)';
-  return `${RULES}\n\nWHO YOU ARE: ${brief}\n\nCHAT SO FAR:\n${chat}\n\n${secondsLeft != null ? `Seconds left in the paid session: ${secondsLeft}.\n` : ''}${silent ? 'The advisor has not written for a while. Nudge them, or show impatience, in your own way.\n' : 'Write your next message(s).\n'}`;
+  return `${RULES}\n\nWHO YOU ARE: ${brief}\n\nCHAT SO FAR:\n${chat}\n\n${secondsLeft != null ? `Seconds left in the paid session: ${secondsLeft}.\n` : ''}${cutIn ? 'The advisor is still typing his answer, but you could not wait: cut in with ONE short extra line (an added thought, a correction, a worry, or a new question). Do not answer what he has not said yet.\n' : ''}${silent ? 'The advisor has not written for a while. Nudge them, or show impatience, in your own way.\n' : 'Write your next message(s).\n'}`;
 }
 
 /** Pulls {lines, leave} out of whatever the model printed. */

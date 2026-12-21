@@ -113,7 +113,7 @@ public class MeController {
     public ResponseEntity<Map<String, Object>> aiComplete(HttpServletRequest req, @RequestBody Map<String, String> body) {
         Principal me = (Principal) req.getAttribute("principal");
         try {
-            return ResponseEntity.ok(Map.of("text", ai.complete(me.id(), body.get("prompt"))));
+            return ResponseEntity.ok(Map.of("text", ai.complete(me.id(), body.get("prompt"), "fast".equals(body.get("model")))));
         } catch (AiRunner.AiException e) {
             return ResponseEntity.status(e.status).body(Map.of("error", e.getMessage()));
         }

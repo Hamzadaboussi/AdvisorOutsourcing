@@ -554,3 +554,37 @@ html,body,#root{height:100%}
 .achip button{border:0;background:none;color:inherit;cursor:pointer;font-size:15px;line-height:1;padding:0 6px}
 .aguide{display:flex;gap:8px}.aguide input{flex:1;min-width:0;border:1px solid var(--rule);background:var(--side);color:var(--ink);border-radius:99px;padding:8px 14px}
 .aquick{display:flex;flex-wrap:wrap;gap:6px}
+
+/* top bar: coloured by status */
+#app{grid-template-rows:auto minmax(0,1fr) auto}
+#top{grid-column:1/-1;display:flex;align-items:center;gap:14px;padding:8px 16px;color:#fff;background:#5B6770;transition:background .3s;min-height:56px;z-index:30;box-shadow:0 1px 0 rgba(0,0,0,.12)}
+#top[data-pres=online]{background:#0A7F6B}#top[data-pres=busy]{background:#C2410C}#top[data-pres=paused]{background:#B7791F}#top[data-pres=offline]{background:#5B6770}
+#app[data-pres] #center{box-shadow:none!important}
+.brand.dark b{color:#fff}.brand.dark small{color:rgba(255,255,255,.78)}.brand.dark .mark rect{fill:rgba(255,255,255,.2)}
+.tstat{display:flex;align-items:center;gap:10px;line-height:1.15}.tstat .pd{width:12px;height:12px;border-radius:50%;background:#fff;flex:none}
+#top[data-pres=online] .tstat .pd{animation:presp 1.8s infinite}
+.tstat .tt{display:grid}.tstat b{font-size:15px;letter-spacing:.04em;text-transform:uppercase}.tstat small{font-size:12px;opacity:.9}
+#top .pseg{flex:0 0 auto;min-width:230px}
+.acct{position:relative}.acbtn{display:flex;align-items:center;gap:8px;border:0;background:rgba(255,255,255,.16);color:#fff;border-radius:99px;padding:4px 12px 4px 4px;cursor:pointer;font-weight:600}
+.acbtn:hover{background:rgba(255,255,255,.26)}.acbtn i{font-style:normal;font-size:11px;opacity:.85}
+.acmenu{position:absolute;right:0;top:calc(100% + 8px);min-width:250px;background:var(--side);color:var(--ink);border:1px solid var(--rule);border-radius:14px;box-shadow:0 14px 34px rgba(0,0,0,.25);padding:8px;display:grid;gap:2px;z-index:80}
+.achead{display:flex;gap:12px;align-items:center;padding:10px;border-bottom:1px solid var(--rule);margin-bottom:6px}.achead div{display:grid;line-height:1.25}.achead span{font-size:12px;color:var(--muted)}
+.acmenu button{text-align:left;border:0;background:none;padding:10px 12px;border-radius:9px;cursor:pointer;font-weight:600;font-size:14px;color:var(--ink)}.acmenu button:hover{background:var(--bg)}.acmenu button.out{color:var(--accent)}
+.linkbar{top:56px!important}
+.dcard.go.p-online{background:color-mix(in srgb,#0A7F6B 11%,var(--side));border-color:#0A7F6B}.dcard.go.p-busy{background:color-mix(in srgb,#C2410C 11%,var(--side));border-color:#C2410C}
+.dcard.go.p-paused{background:color-mix(in srgb,#B7791F 14%,var(--side));border-color:#B7791F}.dcard.go.p-offline{background:color-mix(in srgb,#5B6770 11%,var(--side));border-color:#5B6770}
+.go.p-online .dot{background:#0A7F6B}.go.p-busy .dot{background:#C2410C}.go.p-paused .dot{background:#B7791F}
+.hsess{display:flex!important;flex-direction:column;gap:3px}
+@media (max-width:980px){.tstat small,.acname,.brand small{display:none}#top{gap:8px;padding:6px 10px}#top .pseg{min-width:0;flex:1}.brand b{font-size:15px}.tstat b{font-size:13px}}
+@media (max-width:560px){.tstat{display:none}}
+
+/* phone: the top bar keeps brand mark, status dot, availability switch and avatar on one row */
+@media (max-width: 720px) {
+  #top { gap: 8px; padding: 0 10px; }
+  #top .brand .bt, #top .tstat .tt { display: none; }
+  #top .grow { display: none; }
+  #top .pseg { flex: 1 1 auto; justify-content: center; min-width: 0; }
+  #top .pseg button { padding: 6px 8px; font-size: 12px; }
+  #top .acbtn .acname, #top .acbtn i { display: none; }
+  #top .acbtn { padding: 3px; margin-left: auto; }
+}

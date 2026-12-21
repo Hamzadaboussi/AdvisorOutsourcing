@@ -69,7 +69,7 @@ export function ChatPane({ st, s, actions, draft, setDraft, ai, onBack, duel, pa
   const setFile = (f: ClientFile) => { setFileState(f); if (saveT.current) clearTimeout(saveT.current); saveT.current = setTimeout(() => void actions.backend.saveClientFile(s.clientName, f).catch(() => {}), 600); };
   const coach = useCoach(st, s, actions, ai, file, '');
   const studio = useStudio(st, s, actions, ai, file, '', coach.out);
-  const auto = useAutopilot(st, s, actions, ai, file, draft);
+  const auto = useAutopilot(st, s, actions, file, draft);
   const [guide, setGuide] = useState('');
   const open = (t: Tab) => { setTab(t); setDrawer(true); };
 

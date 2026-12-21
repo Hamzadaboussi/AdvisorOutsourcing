@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { SENSITIVE, autoPrompt } from './useAutopilot';
+import type { Msg } from '../state/types';
+import { SENSITIVE, autoPrompt, parseReply, pickShape, unreadOf } from './useAutopilot';
+
+const m = (id: string, dir: 'in' | 'out' | 'sys', text: string): Msg => ({ id, dir, text, ts: '2026-01-01T10:00:00Z' });
 
 describe('automatic reply prompt', () => {
-  const base = { style: 'STYLE', studio: 'Write for {name}', name: 'Tarek', file: 'FILE', convo: 'Client: hi', steers: [] as string[], proactive: false };
+  const base = { style: 'STYLE', studio: 'Write for {name}', name: 'Tarek', file: 'FILE', convo: 'Client: hi', unread: ['hi'], shape: { kind: 'lines' as const, n: 2 }, steers: [] as string[], proactive: false, merged: false };
   it('puts the advisor direction first and names the client', () => {
     const p = autoPrompt({ ...base, steers: ['be warmer', 'ask about his boss'] });
     expect(p).toContain('LIVE DIRECTION FROM THE ADVISOR');
@@ -10,12 +13,60 @@ describe('automatic reply prompt', () => {
     expect(p).toContain('Write for Tarek');
     expect(p.indexOf('LIVE DIRECTION')).toBeLessThan(p.indexOf('CHAT (latest last)'));
   });
-  it('has no direction block when there is none, and a proactive variant', () => {
-    expect(autoPrompt(base)).not.toContain('LIVE DIRECTION');
-    expect(autoPrompt({ ...base, proactive: true })).toContain('new direction');
+  it('asks for the chosen shape and lists what the client wrote', () => {
+    expect(autoPrompt(base)).toContain('exactly 2 short messages');
+    expect(autoPrompt({ ...base, shape: { kind: 'para', n: 1 } })).toContain('short paragraph');
+    expect(autoPrompt({ ...base, shape: { kind: 'lines', n: 1 } })).toContain('ONE short message');
+    const p = autoPrompt({ ...base, unread: ['is that a yes or no', 'how long do i have'] });
+    expect(p).toContain('2 messages');
+    expect(p).toContain('- how long do i have');
+  });
+  it('tells the AI when it is folding new messages into an answer it had started', () => {
+    expect(autoPrompt({ ...base, merged: true })).toContain('already answering');
+    expect(autoPrompt({ ...base, unread: [], proactive: true })).toContain('new direction');
   });
   it('recognises serious messages so the AI stops', () => {
     expect(SENSITIVE.test('honestly i want to die')).toBe(true);
     expect(SENSITIVE.test('i feel lost about my job')).toBe(false);
   });
+});
+
+describe('what the client wrote since the last answer', () => {
+  it('collects every client message after the advisor last wrote, ignoring system lines', () => {
+    const u = unreadOf([m('1', 'in', 'hello'), m('2', 'out', 'hi'), m('3', 'in', 'a'), m('4', 'sys', 'note'), m('5', 'in', 'b')]);
+    expect(u.map((x) => x.id)).toEqual(['3', '5']);
+    expect(unreadOf([m('1', 'in', 'x'), m('2', 'out', 'y')])).toEqual([]);
+  });
+});
+
+describe('the shape of an answer varies', () => {
+  const draw = (unread: string[], steers: string[] = [], n = 4000) => {
+    const out: Record<string, number> = {};
+    for (let i = 0; i < n; i++) { const sh = pickShape(unread, steers, () => (i + 0.5) / n); const k = sh.kind === 'para' ? 'para' : String(sh.n); out[k] = (out[k] ?? 0) + 1; }
+    return out;
+  };
+  it('a one-word message mostly gets one short line, a long one gets lines or a paragraph', () => {
+    const short = draw(['ok']);
+    expect(short['1']).toBeGreaterThan(short['2'] ?? 0);
+    expect(short['para'] ?? 0).toBe(0);
+    const long = draw(['my ex left me three months ago and i keep checking my phone and i cannot sleep and i do not know what to do anymore']);
+    expect(long['para']).toBeGreaterThan(long['1']);
+    expect(Object.keys(long).length).toBeGreaterThanOrEqual(4);
+  });
+  it('a direction can ask for short or long', () => {
+    expect(pickShape(['hello there my friend how are you today'], ['Shorter'])).toEqual({ kind: 'lines', n: 1 });
+    expect(pickShape(['ok'], ['explain in a paragraph'])).toEqual({ kind: 'para', n: 1 });
+  });
+});
+
+describe('cutting the model answer to the shape', () => {
+  it('keeps only the number of lines asked for', () => {
+    expect(parseReply('one\n\ntwo\n\nthree', { kind: 'lines', n: 2 })).toEqual(['one', 'two']);
+  });
+  it('joins a paragraph into one message and caps it', () => {
+    expect(parseReply('first part.\nsecond part.', { kind: 'para', n: 1 })).toEqual(['first part. second part.']);
+    const long = Array.from({ length: 200 }, (_, i) => `w${i}`).join(' ') + '.';
+    expect(parseReply(long, { kind: 'para', n: 1 })[0].split(' ').length).toBeLessThanOrEqual(75);
+  });
+  it('returns nothing for an empty answer', () => { expect(parseReply('   ', { kind: 'lines', n: 2 })).toEqual([]); });
 });

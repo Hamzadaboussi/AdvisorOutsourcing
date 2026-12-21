@@ -1,41 +1,101 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { typeMs } from '../actions';
 import type { Actions } from '../actions';
-import type { Sess, State } from '../state/types';
+import type { Msg, Sess, State } from '../state/types';
 import { asParts, convoText } from './coach';
 import { fileText } from './clientfile';
 import type { ClientFile } from './clientfile';
 import { promptOf } from './prefs';
-import type { AIProvider } from './provider';
 import { turnsOf } from './provider';
 
 export type AutoPhase = 'off' | 'idle' | 'waiting' | 'paused' | 'thinking' | 'typing';
 
 export const SENSITIVE = /(kill myself|end my life|suicid|want to die|wanna die|don'?t want to (live|be here)|hurt myself|self.?harm|no reason to live|can'?t go on|cant go on|hopeless)/i;
-const QUIET_MS = 2200;      // the client must have stopped writing this long before the AI answers
+const QUIET_MS = 2200;      // the client must have stopped writing this long before the AI starts answering
 const MAX_STEERS = 6;
 
-export function autoPrompt(o: { style: string; studio: string; name: string; file: string; convo: string; steers: string[]; proactive: boolean }): string {
-  const dir = o.steers.length ? `LIVE DIRECTION FROM THE ADVISOR (follow it now, it comes first):\n${o.steers.map((x) => '- ' + x).join('\n')}\n\n` : '';
-  const task = o.proactive
-    ? 'The advisor just gave you a new direction. Send your next message(s) to the client following it, even if the client has not written since.'
-    : "Answer the client's latest message(s) directly.";
-  return `${o.style}\n\n${o.studio.replace(/\{name\}/g, o.name)}\n\nYou are writing AS the advisor, live in the chat. ${task} Write 2 to 5 short messages separated by one blank line. No labels, no quotes, no explanation, only the messages themselves. Never predict death, illness, legal or money outcomes. If the client seems in danger, acknowledge, check they are safe and point to real help.\n\n${dir}CLIENT FILE: ${o.file}\nCHAT (latest last):\n${o.convo}`;
+const wordsOf = (t: string): number => t.trim().split(/\s+/).filter(Boolean).length;
+
+/** What the client wrote since the advisor's last message, oldest first. */
+export function unreadOf(messages: Msg[]): Msg[] {
+  const out: Msg[] = [];
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (m.dir === 'sys') continue;
+    if (m.dir === 'out') break;
+    out.unshift(m);
+  }
+  return out;
 }
+const countIn = (messages: Msg[]): number => messages.filter((m) => m.dir === 'in').length;
+
+/** How the next answer is shaped. A person does not always write the same amount: sometimes a word, sometimes a few lines, sometimes a paragraph. */
+export interface Shape { kind: 'lines' | 'para'; n: number }
+export function pickShape(unread: string[], steers: string[], rnd: () => number = Math.random): Shape {
+  const dir = steers.join(' ').toLowerCase();
+  if (/\b(shorter|short|brief|quick|one line)\b/.test(dir)) return { kind: 'lines', n: 1 };
+  if (/\b(paragraph|longer|elaborate|in detail|explain)\b/.test(dir)) return { kind: 'para', n: 1 };
+  const w = wordsOf(unread.join(' '));
+  const table: [Shape, number][] = w <= 4
+    ? [[{ kind: 'lines', n: 1 }, 0.55], [{ kind: 'lines', n: 2 }, 0.35], [{ kind: 'lines', n: 3 }, 0.1]]
+    : w <= 15
+      ? [[{ kind: 'lines', n: 1 }, 0.25], [{ kind: 'lines', n: 2 }, 0.4], [{ kind: 'lines', n: 3 }, 0.2], [{ kind: 'lines', n: 4 }, 0.05], [{ kind: 'para', n: 1 }, 0.1]]
+      : [[{ kind: 'lines', n: 1 }, 0.08], [{ kind: 'lines', n: 2 }, 0.25], [{ kind: 'lines', n: 3 }, 0.22], [{ kind: 'lines', n: 4 }, 0.1], [{ kind: 'para', n: 1 }, 0.35]];
+  let r = rnd();
+  for (const [sh, p] of table) { if (r < p) return sh; r -= p; }
+  return table[table.length - 1][0];
+}
+
+const shapeText = (sh: Shape): string => sh.kind === 'para'
+  ? 'Write ONE message that is a short paragraph of 2 to 4 sentences, 30 to 60 words, no line breaks.'
+  : sh.n === 1 ? 'Write ONE short message, a few words up to two sentences.'
+    : `Write exactly ${sh.n} short messages, each a few words up to one sentence, separated by one blank line.`;
+
+export function autoPrompt(o: { style: string; studio: string; name: string; file: string; convo: string; unread: string[]; shape: Shape; steers: string[]; proactive: boolean; merged: boolean }): string {
+  const dir = o.steers.length ? `LIVE DIRECTION FROM THE ADVISOR (follow it now, it comes first):\n${o.steers.map((x) => '- ' + x).join('\n')}\n\n` : '';
+  const unread = o.unread.length ? `WHAT ${o.name.toUpperCase()} WROTE SINCE YOUR LAST MESSAGE (${o.unread.length} message${o.unread.length > 1 ? 's' : ''}; take all of it into one natural answer, not point by point, and do not ignore a question):\n${o.unread.map((x) => '- ' + x).join('\n')}\n\n` : '';
+  const task = o.proactive && !o.unread.length
+    ? 'The advisor just gave you a new direction. Send your next message(s) to the client following it, even if the client has not written since.'
+    : o.merged
+      ? 'You were already answering and had sent part of it when the client wrote more. Carry on from there, cover what they just said, and do not repeat yourself.'
+      : "Answer the client's latest message(s).";
+  return `${o.style}\n\n${o.studio.replace(/\{name\}/g, o.name)}\n\nYou are writing AS the advisor, live in a chat. ${task} Sound like a person typing: plain, warm, sometimes a fragment, no lists, no signature, at most one question. ${shapeText(o.shape)} No labels, no quotes, no explanation, only the message text. Never predict death, illness, legal or money outcomes. If the client seems in danger, acknowledge, check they are safe and point to real help.\n\n${dir}${unread}CLIENT FILE: ${o.file}\nCHAT (latest last):\n${o.convo}`;
+}
+
+/** The text the model returned, cut to the shape that was asked for. */
+export function parseReply(text: string, sh: Shape): string[] {
+  const parts = asParts(text).split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
+  if (!parts.length) return [];
+  if (sh.kind === 'para') {
+    const one = parts.join(' ').replace(/\s+/g, ' ');
+    const words = one.split(' ');
+    if (words.length <= 75) return [one];
+    const cut = words.slice(0, 75).join(' ');
+    const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('? '), cut.lastIndexOf('! '));
+    return [end > 40 ? cut.slice(0, end + 1) : cut];
+  }
+  return parts.slice(0, sh.n);
+}
+
+const readMs = (words: number): number => Math.min(6000, Math.max(1200, 900 + words * 180 + Math.random() * 1200));
+const gapMs = (): number => 500 + Math.random() * 1700;
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /**
  * Automatic reply: while it is on, the AI answers the client as the advisor, at the advisor's typing speed.
- * The advisor can steer it in real time (a direction that applies from the next message, and restarts a
- * reply that is not yet fully sent), and takes over at any moment by switching it off or typing.
+ * Like a person in a live chat it reads what arrived, answers in a different shape each time, glances at the
+ * chat between messages, and when the client wrote more meanwhile it drops what it had not sent yet and
+ * folds the new messages into the next one. The advisor guides it live and takes over at any moment.
  */
-export function useAutopilot(st: State, s: Sess, actions: Actions, ai: AIProvider, file: ClientFile, draft: string) {
+export function useAutopilot(st: State, s: Sess, actions: Actions, file: ClientFile, draft: string) {
   const [on, setOnState] = useState(false);
   const [steers, setSteers] = useState<string[]>([]);
   const [phase, setPhase] = useState<'idle' | 'thinking' | 'typing'>('idle');
   const [left, setLeft] = useState(0);
   const [stopNote, setStopNote] = useState('');
-  const [live, setLive] = useState<boolean | null>(null); // answered by Claude (true) or the scripted fallback (false)
+  const [live, setLive] = useState<boolean | null>(null);
   const run = useRef({ token: 0, sig: { stopped: false } });
-  const answered = useRef('');   // id of the last client message already answered
+  const answered = useRef('');   // id of the last client message the AI has taken into an answer
   const busy = useRef(false);
   const L = useRef({ st, s, file, draft, steers, on });
   L.current = { st, s, file, draft, steers, on };
@@ -45,7 +105,11 @@ export function useAutopilot(st: State, s: Sess, actions: Actions, ai: AIProvide
   const last = real[real.length - 1];
   const youTyping = !!draft.trim();
 
-  const cancel = useCallback(() => { run.current.token++; run.current.sig.stopped = true; busy.current = false; setPhase('idle'); setLeft(0); }, []);
+  const cancel = useCallback(() => {
+    run.current.token++; run.current.sig.stopped = true; busy.current = false;
+    actions.typing(L.current.s.id, false);
+    setPhase('idle'); setLeft(0);
+  }, [actions]);
 
   const reply = useCallback(async (proactive: boolean) => {
     if (busy.current) return;
@@ -53,44 +117,65 @@ export function useAutopilot(st: State, s: Sess, actions: Actions, ai: AIProvide
     const my = ++run.current.token;
     const sig = { stopped: false };
     run.current.sig = sig;
-    const alive = () => my === run.current.token && !sig.stopped && L.current.on && L.current.s.state === 'ACTIVE';
+    const alive = () => my === run.current.token && !sig.stopped && L.current.on && L.current.s.state === 'ACTIVE' && !L.current.draft.trim();
+    const nap = async (ms: number): Promise<boolean> => { const end = Date.now() + ms; while (Date.now() < end) { if (!alive()) return false; await sleep(Math.min(200, end - Date.now())); } return alive(); };
+    const sid = L.current.s.id;
+    let merged = false;
     try {
-      for (let round = 0; round < 3 && alive(); round++) {
+      for (let round = 0; round < 4 && alive(); round++) {
+        // 1. read what arrived (longer messages take longer to read; once we are mid-answer, only a glance)
         setPhase('thinking');
-        const { st: cst, s: cs, file: cf, steers: sv } = L.current;
-        const turns = turnsOf(cs.messages);
-        const seen = cs.messages.length;
+        const first = unreadOf(L.current.s.messages);
+        if (!merged && first.length && !(await nap(readMs(wordsOf(first.map((m) => m.text).join(' ')))))) return;
+        if (merged && !(await nap(500 + Math.random() * 700))) return;
+        // 2. decide the shape and write the answer
+        const cs = L.current.s, cst = L.current.st, sv = L.current.steers;
+        const unread = unreadOf(cs.messages);
+        const seenIn = countIn(cs.messages);
         const lastIn = [...cs.messages].reverse().find((m) => m.dir === 'in');
+        const shape = pickShape(unread.map((m) => m.text), sv);
         let text = '';
         try {
           text = await actions.backend.aiComplete(autoPrompt({
             style: promptOf('style', cst.instructions.style?.content), studio: promptOf('studio', cst.instructions.studio?.content),
-            name: cs.clientName.split(' ')[0], file: fileText(cs.clientName, cf, ''), convo: convoText(turns, 14), steers: sv, proactive,
-          }));
+            name: cs.clientName.split(' ')[0], file: fileText(cs.clientName, L.current.file, ''), convo: convoText(turnsOf(cs.messages), 14),
+            unread: unread.map((m) => m.text), shape, steers: sv, proactive, merged,
+          }), true);
           setLive(true);
         } catch { text = ''; }
         if (!alive()) return;
-        const lines = asParts(text).split(/\n\n/).map((x) => x.trim()).filter(Boolean).slice(0, 6);
+        const lines = parseReply(text, shape);
         if (!lines.length) { // a scripted answer would not follow the conversation or the direction, so the advisor takes over instead
           setLive(false); cancel(); setOnState(false);
           setStopNote('Auto reply stopped: Claude did not answer. You have the chat now.');
           return;
         }
-        if (!alive()) return;
-        if (L.current.draft.trim()) return;                          // the advisor started typing: he has the wheel
-        if (L.current.s.messages.length !== seen && round < 2) {     // the client wrote more while the AI was thinking: read again
-          proactive = false;
-          continue;
-        }
         if (lastIn) answered.current = lastIn.id;
-        setPhase('typing');
-        await actions.sendMany(cs.id, lines, sig, setLeft);
-        return;
+        // 3. send line by line, looking at the chat between lines
+        let restart = false;
+        for (let i = 0; i < lines.length; i++) {
+          if (countIn(L.current.s.messages) !== seenIn) { restart = true; break; }   // the client wrote more: what is left was planned without it
+          if (L.current.s.typing) {                                               // they are writing right now: let them finish
+            const until = Date.now() + 3500;
+            while (L.current.s.typing && Date.now() < until && alive()) await sleep(250);
+            if (!alive()) return;
+            if (countIn(L.current.s.messages) !== seenIn) { restart = true; break; }
+          }
+          setLeft(lines.length - i); setPhase('typing');
+          actions.typing(sid, true);
+          if (!(await nap(typeMs(lines[i])))) return;
+          await actions.send(sid, lines[i]);
+          merged = true;
+          if (i < lines.length - 1) { actions.typing(sid, false); if (!(await nap(gapMs()))) return; }
+        }
+        actions.typing(sid, false);
+        if (!restart) return;
+        proactive = false;           // folded into the next round, which now sees the new messages
       }
     } finally {
-      if (my === run.current.token) { busy.current = false; setPhase('idle'); setLeft(0); }
+      if (my === run.current.token) { busy.current = false; actions.typing(sid, false); setPhase('idle'); setLeft(0); }
     }
-  }, [actions, ai]);
+  }, [actions, cancel]);
 
   const setOn = (v: boolean) => {
     if (!v) cancel();
@@ -110,7 +195,6 @@ export function useAutopilot(st: State, s: Sess, actions: Actions, ai: AIProvide
   };
   const dropSteer = (i: number) => setSteers((p) => p.filter((_, j) => j !== i));
 
-  // the session ends: nothing more is written
   useEffect(() => { if (closed && on) { cancel(); setOnState(false); } }, [closed, on, cancel]);
 
   // a serious message from the client: the AI stops and the advisor takes over (care comes first)
@@ -120,13 +204,13 @@ export function useAutopilot(st: State, s: Sess, actions: Actions, ai: AIProvide
     setStopNote('Auto reply stopped: the client said something serious. You have the chat now. Do not predict; check they are safe.');
   }, [on, last?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // answer after the client has stopped writing for a moment, and never while the advisor is typing
+  // start answering once the client has stopped writing for a moment, and never while the advisor is typing
   useEffect(() => {
     if (!on || closed || !last || last.dir !== 'in' || answered.current === last.id || s.typing || youTyping || busy.current) return;
     if (SENSITIVE.test(last.text)) return;
     const t = setTimeout(() => void reply(false), QUIET_MS);
     return () => clearTimeout(t);
-  }, [on, closed, last?.id, s.typing, youTyping, reply]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [on, closed, last?.id, s.typing, youTyping, phase, reply]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // the advisor typing in the box takes the wheel for this moment
   useEffect(() => { if (on && youTyping && busy.current) cancel(); }, [on, youTyping, cancel]);

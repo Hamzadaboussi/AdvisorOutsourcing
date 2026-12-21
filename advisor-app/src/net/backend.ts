@@ -40,11 +40,11 @@ export class Backend {
   }
 
   /** Runs a prompt on Claude through the platform. Throws with the HTTP status when the AI is not available. */
-  async aiComplete(prompt: string): Promise<string> {
+  async aiComplete(prompt: string, fast = false): Promise<string> {
     const r = await fetch(this.base + '/me/ai/complete', {
       method: 'POST',
       headers: { authorization: 'Bearer ' + this.token, 'content-type': 'application/json' },
-      body: JSON.stringify({ prompt }),
+      body: JSON.stringify({ prompt, model: fast ? 'fast' : undefined }),
     });
     if (!r.ok) throw Object.assign(new Error('ai ' + r.status), { status: r.status });
     aiCountToday(1);

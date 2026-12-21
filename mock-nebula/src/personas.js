@@ -71,12 +71,12 @@ export const ORDER = ['sami', 'layla', 'omar', 'nour', 'generic'];
 const NAMES = ['Mia', 'Jonas', 'Aya', 'Karim', 'Lena', 'Yara', 'Tariq', 'Elif', 'Nadia', 'Felix', 'Hana', 'Ravi', 'Sofia', 'Malik', 'Ines', 'Theo', 'Dalia', 'Marco', 'Selma', 'Idris', 'Clara', 'Zaid', 'Amira', 'Luca'];
 const TOPICS = ['a breakup i cant get over', 'whether to change jobs', 'money problems', 'moving to another country', 'a fight with my family', 'a friend who stopped answering', 'a long distance relationship', 'a wedding next year', 'starting my own business', 'feeling lost about my life', 'buying a house', 'exam results coming soon', 'a new person i met', 'my ex coming back'];
 const MOODS = [
-  { w: 3, key: 'easy', temper: 'easy and friendly: really wants guidance, answers openly, says thank you', max: 8, buy: 0.5 },
-  { w: 2, key: 'skeptical', temper: 'skeptical: doubts the advisor can know anything, asks for proof, softens only if the advisor is specific', max: 6, buy: 0.2 },
-  { w: 2, key: 'hard', temper: 'hard: impatient and blunt, complains about the price and generic answers, may demand to get money back, can leave angry', max: 4, buy: 0, angry: true },
-  { w: 2, key: 'emotional', temper: 'emotional and vulnerable: writes slowly in short sad lines, needs care before advice', max: 7, buy: 0.4 },
-  { w: 1, key: 'chatty', temper: 'chatty: jokes, goes off topic, asks the advisor personal questions, forgets the time', max: 8, buy: 0.3 },
-  { w: 1, key: 'beginner', temper: 'curious beginner: first time in a chat like this, asks how it works and what it costs', max: 6, buy: 0.4 },
+  { w: 3, key: 'easy', imp: 0.08, temper: 'easy and friendly: really wants guidance, answers openly, says thank you', max: 8, buy: 0.5 },
+  { w: 2, key: 'skeptical', imp: 0.3, temper: 'skeptical: doubts the advisor can know anything, asks for proof, softens only if the advisor is specific', max: 6, buy: 0.2 },
+  { w: 2, key: 'hard', imp: 0.45, temper: 'hard: impatient and blunt, complains about the price and generic answers, may demand to get money back, can leave angry', max: 4, buy: 0, angry: true },
+  { w: 2, key: 'emotional', imp: 0.2, temper: 'emotional and vulnerable: writes slowly in short sad lines, needs care before advice', max: 7, buy: 0.4 },
+  { w: 1, key: 'chatty', imp: 0.45, temper: 'chatty: jokes, goes off topic, asks the advisor personal questions, forgets the time', max: 8, buy: 0.3 },
+  { w: 1, key: 'beginner', imp: 0.1, temper: 'curious beginner: first time in a chat like this, asks how it works and what it costs', max: 6, buy: 0.4 },
 ];
 const rndPick = (a) => a[Math.floor(Math.random() * a.length)];
 
@@ -91,6 +91,6 @@ export function randomPersona(busy = new Set()) {
     id: `gen-${mood.key}`, name: rndPick(names), temper: mood.temper, hint: topic,
     opening: [['hi', `i need help with ${topic}`]], replies: [],
     fallback: [['ok', 'go on'], ['hmm'], ['and then'], ['can you be more specific']],
-    goodbye: [['ok thanks'], ['bye']], maxTurns: mood.max, buyChance: mood.buy, angryExit: !!mood.angry,
+    goodbye: [['ok thanks'], ['bye']], maxTurns: mood.max, buyChance: mood.buy, angryExit: !!mood.angry, impatience: mood.imp,
   };
 }

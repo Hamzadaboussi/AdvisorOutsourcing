@@ -18,6 +18,7 @@ export class Marketplace extends EventEmitter {
     this.packMs = packMs;
     this.clientWpm = clientWpm;
     this.avail = 'ONLINE';
+    this.cutRate = null; // tests pin it: 0 always waits for the advisor, 1 always cuts in
     this.seq = 0;
     this.sessions = new Map();
     this.agents = new Set();
@@ -153,7 +154,12 @@ export class Marketplace extends EventEmitter {
       return f.cid && this.rawAgent({ t: 'sent', cid: f.cid });
     }
     if (s.state !== 'active') return;
-    if (f.t === 'typing') { s.advisorTyping = !!f.on; s.advAt = this.now(); return this.changed(); }
+    if (f.t === 'typing') {
+      const starts = !!f.on && !s.advisorTyping;
+      s.advisorTyping = !!f.on; s.advAt = this.now();
+      if (starts) this.maybeCutIn(s);
+      return this.changed();
+    }
     if (f.t === 'hangup') return this.end(s, 'advisor', 'advisor ended the chat');
   }
 
@@ -208,13 +214,33 @@ export class Marketplace extends EventEmitter {
     s.nudge = setTimeout(() => this.aiRespond(s, true), this.t(35_000));
   }
 
-  /** The advisor is typing, or wrote a moment ago: a person waits to hear the whole answer before replying. */
+  /** The advisor is typing, or wrote a moment ago: a person usually waits to hear the whole answer before replying. */
   advisorBusy(s) { return !!s.advisorTyping || (s.advAt != null && this.now() - s.advAt < this.t(3500)); }
 
+  /**
+   * Each time the advisor starts to type, the client decides: wait to hear the whole idea, or cut in.
+   * An impatient mood cuts in more often. Cutting in means writing a short extra line a few seconds into the advisor's typing.
+   */
+  maybeCutIn(s) {
+    if (s.state !== 'active' || (s.manual && !s.ai)) { s.cut = false; return; }
+    s.cut = Math.random() < (this.cutRate ?? s.persona?.impatience ?? 0.2);
+    if (!s.cut) return;
+    clearTimeout(s.cutT);
+    let tries = 0;
+    const fire = () => {
+      if (s.state !== 'active' || !this.advisorBusy(s)) return;
+      if ((s.replying || s.thinking) && tries++ < 6) { s.cutT = setTimeout(fire, this.t(1000)); return; } // still busy with its own lines: wait a moment
+      if (s.replying || s.thinking) return;
+      s.cutting = true;
+      if (s.ai) void this.aiRespond(s, false, true); else void this.clientRespond(s, true);
+    };
+    s.cutT = setTimeout(fire, this.t(rnd(3000, 7500)));
+  }
+
   /** The brain decides what the client writes next; if it fails, the scripted persona answers instead. */
-  async aiRespond(s, silent) {
+  async aiRespond(s, silent, cutIn = false) {
     if (s.state !== 'active') return;
-    if (s.replying || s.thinking || (!silent && this.advisorBusy(s))) { s.quiet = setTimeout(() => this.aiRespond(s, silent), this.t(700)); return; }
+    if (s.replying || s.thinking || (!silent && !cutIn && this.advisorBusy(s) && !s.cut)) { s.quiet = setTimeout(() => this.aiRespond(s, silent), this.t(700)); return; }
     s.thinking = true;
     const askedAt = this.now();
     try {
@@ -222,7 +248,7 @@ export class Marketplace extends EventEmitter {
       const v = this.view(s.ext);
       let ans = null;
       try {
-        ans = parseAnswer(await this.brain(buildPrompt({ brief: briefOf(s.persona), transcript: v.transcript, secondsLeft: v.secondsLeft, silent })));
+        ans = parseAnswer(await this.brain(buildPrompt({ brief: briefOf(s.persona), transcript: v.transcript, secondsLeft: v.secondsLeft, silent, cutIn })));
         if (!ans) throw new Error('unreadable answer');
         this.stats.brainOk = (this.stats.brainOk ?? 0) + 1;
       } catch (e) {
@@ -234,12 +260,12 @@ export class Marketplace extends EventEmitter {
         ans = { lines, leave: false };
       }
       if (s.state !== 'active') return;
-      if (!silent && s.advAt != null && s.advAt > askedAt) { // the advisor wrote or started typing while the client was thinking: read it first
+      if (!silent && !cutIn && !s.cut && s.advAt != null && s.advAt > askedAt) { // the advisor wrote or started typing while the client was thinking: read it first
         s.quiet = setTimeout(() => this.aiRespond(s, false), this.t(700));
         return;
       }
       s.burst = [];
-      if (ans.lines.length) await this.playLines(s, ans.lines.map((x) => [x]), 300);
+      if (ans.lines.length) await this.playLines(s, (cutIn ? ans.lines.slice(0, 1) : ans.lines).map((x) => [x]), cutIn ? 0 : 300);
       if (ans.leave) this.end(s, 'client', 'client left');
       else this.armNudge(s);
     } finally { s.thinking = false; }
@@ -247,8 +273,8 @@ export class Marketplace extends EventEmitter {
 
   // -------------------------------------------------------------- script
 
-  async clientRespond(s) {
-    if (s.state !== 'active' || s.replying || this.advisorBusy(s)) { if (s.state === 'active') s.quiet = setTimeout(() => this.clientRespond(s), this.t(800)); return; }
+  async clientRespond(s, cutIn = false) {
+    if (s.state !== 'active' || s.replying || (this.advisorBusy(s) && !cutIn && !s.cut)) { if (s.state === 'active') s.quiet = setTimeout(() => this.clientRespond(s), this.t(800)); return; }
     const said = s.burst.join(' ');
     s.burst = [];
     s.turn++;
@@ -283,8 +309,8 @@ export class Marketplace extends EventEmitter {
       for (const [text] of lines) {
         if (s.state !== 'active') break;
         if (s.ai || !s.manual) {
-          for (let i = 0; i < 40 && this.advisorBusy(s) && s.state === 'active'; i++) await sleep(this.t(500)); // never talk over the advisor
-          if (s.advAt != null && s.advAt > began && s.advisorWrote) { s.advisorWrote = false; break; } // they answered: the next turn reads it
+          if (!s.cut) for (let i = 0; i < 40 && this.advisorBusy(s) && s.state === 'active'; i++) await sleep(this.t(500)); // waits to hear the advisor
+          if (!s.cut && s.advAt != null && s.advAt > began && s.advisorWrote) { s.advisorWrote = false; break; } // they answered: the next turn reads it
         }
         s.clientTyping = true;
         this.toAgent({ t: 'typing', ext: s.ext, on: true });
@@ -302,12 +328,13 @@ export class Marketplace extends EventEmitter {
     } finally {
       s.clientTyping = false;
       s.replying = false;
+      s.cutting = false;
     }
   }
 
   end(s, by, why) {
     if (s.state === 'ended') return;
-    clearTimeout(s.nudge);
+    clearTimeout(s.nudge); clearTimeout(s.cutT);
     s.state = 'ended';
     s.endedBy = by;
     clearTimeout(s.quiet);

@@ -142,6 +142,7 @@ test('what the advisor writes shows on every open Nebula page, not only on the o
 });
 
 test('the same client is never in two sessions at once, and new clients get random moods', async () => {
+  for (const x of mk.sessions.values()) if (x.state !== 'ended') mk.end(x, 'client', 'cleanup'); // a random client from an earlier test may hold the name
   const a = mk.spawn('sami');
   assert.ok(a, 'first Sami is created');
   assert.equal(mk.spawn('sami'), null, 'a second Sami while the first is waiting is refused');
@@ -149,7 +150,7 @@ test('the same client is never in two sessions at once, and new clients get rand
   mk.kill(a, true);
   const names = new Set(); const moods = new Set();
   mk.setBrain(async () => '{"lines":["ok"],"leave":false}');
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 16; i++) {
     const ext = mk.spawn();
     assert.ok(ext, 'a free client is drawn');
     const s = mk.sessions.get(ext);
@@ -163,6 +164,7 @@ test('the same client is never in two sessions at once, and new clients get rand
 test('a client waits until the advisor has stopped typing and finished writing before it answers', async () => {
   for (const x of mk.sessions.values()) if (x.state !== 'ended') mk.end(x, 'client', 'cleanup'); // a random client from an earlier test may hold the name
   frames.length = 0;
+  mk.cutRate = 0; // this client always waits
   mk.setBrain(async () => '{"lines":["ok i hear you"],"leave":false}');
   const ext = mk.spawn('omar');
   await until('offer', () => frames.some((f) => f.t === 'offer' && f.ext === ext));
@@ -180,7 +182,29 @@ test('a client waits until the advisor has stopped typing and finished writing b
   assert.equal(frames.filter((f) => f.t === 'msg' && f.ext === ext).length, before, 'still waiting, the advisor is not done');
   agent.send(JSON.stringify({ t: 'typing', ext, on: false }));
   await until('answers after the advisor finished', () => frames.filter((f) => f.t === 'msg' && f.ext === ext).length > before, 20000);
-  mk.setBrain(null);
+  mk.setBrain(null); mk.cutRate = null;
+  mk.end(mk.sessions.get(ext), 'client', 'test over');
+});
+
+test('an impatient client sometimes cuts in while the advisor is still typing', async () => {
+  for (const x of mk.sessions.values()) if (x.state !== 'ended') mk.end(x, 'client', 'cleanup');
+  frames.length = 0;
+  mk.cutRate = 1; // this client always cuts in
+  let sawCutIn = false;
+  mk.setBrain(async (prompt) => { if (/still typing his answer/.test(prompt)) sawCutIn = true; return '{"lines":["wait one more thing","and another"],"leave":false}'; });
+  const ext = mk.spawn('omar');
+  await until('offer', () => frames.some((f) => f.t === 'offer' && f.ext === ext));
+  agent.send(JSON.stringify({ t: 'accept', ext }));
+  await until('started', () => frames.some((f) => f.t === 'started' && f.ext === ext));
+  await until('first answer', () => frames.some((f) => f.t === 'msg' && f.ext === ext), 15000);
+  await until('the first burst is over', () => { const x = mk.sessions.get(ext); return !x.replying && !x.thinking; }, 15000);
+  clearTimeout(mk.sessions.get(ext).nudge); mk.sessions.get(ext).nudges = 9; // no silence nudges: only a cut-in can speak now
+  const before = frames.filter((f) => f.t === 'msg' && f.ext === ext).length;
+  agent.send(JSON.stringify({ t: 'typing', ext, on: true })); // the advisor starts typing and keeps going
+  await until('the client cut in while the advisor was still typing', () => frames.filter((f) => f.t === 'msg' && f.ext === ext).length > before, 25000);
+  assert.ok(mk.sessions.get(ext).advisorTyping, 'the advisor had not finished');
+  assert.ok(sawCutIn, 'the brain was told it was cutting in');
+  mk.setBrain(null); mk.cutRate = null;
   mk.end(mk.sessions.get(ext), 'client', 'test over');
 });
 
