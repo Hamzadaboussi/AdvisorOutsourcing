@@ -31,12 +31,18 @@ export function History({ h, advisorId, actions, onBack }: { h: HistClient; advi
         <span className="grow" />
         <button className={`btn${dock ? ' ai' : ''}`} onClick={() => setDock(!dock)}>{dock ? 'Hide client file' : 'Client file'}</button>
       </header>
-      <div className="msgs hist">
-        <p className="small muted histnote">Conversations are not kept on screen once a session closes. Your notes and the client file stay.</p>
-        {[...h.sessions].map((x) => (
-          <div key={x.id} className="hcard">
-            <div className="hrow"><b>{histDate(x.startedAt)}{x.startedAt ? ` · ${hhmm(x.startedAt)}` : ''}</b><span className="mono">{mmss(x.durSec * 1000)}</span>{x.mood && <span className="mood">{x.mood}</span>}</div>
-            <p>{x.note || <span className="muted">No note</span>}</p>
+      <div className="msgs">
+        {[...h.sessions].reverse().map((x) => (
+          <div key={x.id} className="hsess">
+            <div className="hcard">
+              <div className="hrow"><b>{histDate(x.startedAt)}{x.startedAt ? ` · ${hhmm(x.startedAt)}` : ''}</b><span className="mono">{mmss(x.durSec * 1000)}</span>{x.mood && <span className="mood">{x.mood}</span>}</div>
+              <p>{x.note || <span className="muted">No note</span>}</p>
+            </div>
+            {x.messages.length === 0 && <p className="small muted histnote">No messages were recorded for this session.</p>}
+            {x.messages.map((m, i) => {
+              const nx = x.messages[i + 1];
+              return <div key={i} className={`b ${m.dir === 'in' ? 'in' : 'out'}${!nx || nx.dir !== m.dir ? ' tail' : ''}`}><span className="tx">{m.text}</span><span className="mt">{hhmm(m.ts)}</span></div>;
+            })}
           </div>
         ))}
       </div>

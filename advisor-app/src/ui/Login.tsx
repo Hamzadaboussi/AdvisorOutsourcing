@@ -23,9 +23,9 @@ export function Login({ onLogin, error }: { onLogin: (token: string, keep: boole
           <label className="akeep"><input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} /> Keep me signed in</label>
           <button className="acont" type="submit" disabled={!token.trim()}>Continue</button>
         </form>
-        <div className="aor"><span>Or</span></div>
-        <p className="asmall">Use a demo account</p>
-        <div className="ademo">{DEMO.map(([n, t]) => <button key={t} onClick={() => onLogin(t, false)}>{n}</button>)}</div>
+        <div className="aor"><span>or try a demo account</span></div>
+        <div className="ademo">{DEMO.map(([n, t]) => <button key={t} onClick={() => onLogin(t, false)}><span className="dav">{n[0]}</span>{n}</button>)}</div>
+        <p className="asmall">Demo accounts are for testing only.</p>
         <p className="afoot">Advisor workspace · Psychotherapy</p>
       </div>
     </main>

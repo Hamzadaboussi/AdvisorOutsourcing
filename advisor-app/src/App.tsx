@@ -92,17 +92,12 @@ function Workspace({ token, onFail }: { token: string; onFail: (m: string) => vo
   return (
     <div id="app" data-panel={panel} data-pres={st.presence.toLowerCase()}>
       {st.link !== 'live' && <div className="linkbar">{st.link === 'connecting' ? 'Connecting to the platform…' : 'Connection to the platform lost. Reconnecting… what you write is kept.'}</div>}
+      {st.link === 'live' && conn !== 'LIVE' && <div className="linkbar">{conn === 'RECOVERING' ? 'Reconnecting to the marketplace… your chats are kept.' : 'The marketplace is not connected. New requests cannot arrive until it is back.'}</div>}
       <aside id="side" aria-label="Chats">
         <div className="sh">
           <PresenceBar st={st} actions={actions} />
           <div className="r"><Brand /><span className="grow" />
             <button className="btn sm" onClick={() => setAiSet(true)} title="AI settings">AI</button><button className="btn sm" onClick={() => { sessionStorage.removeItem('advisor_token'); localStorage.removeItem('advisor_token'); location.reload(); }}>Sign out</button></div>
-          <div className="stat" aria-label="Status">
-            <div><span>You</span><b className={`sd ${st.presence.toLowerCase()}`}><i />{{ ONLINE: 'Online, receiving requests', OFFLINE: 'Offline', BUSY: 'Busy, in session', PAUSED: 'Paused' }[st.presence] ?? st.presence}</b></div>
-            <div><span>Marketplace</span><b className={`sd mk-${conn.toLowerCase()}`} title="Connection to the marketplace"><i />{({ LIVE: 'Connected', RECOVERING: 'Reconnecting…', DOWN: 'Not connected' } as Record<string, string>)[conn.toUpperCase()] ?? conn}</b></div>
-            <div><span>Platform</span><b className={`sd lk-${st.link}`}><i />{st.link === 'live' ? 'Live' : st.link === 'connecting' ? 'Connecting…' : 'Lost, retrying'}</b></div>
-            <div><span>{st.me?.name ?? '…'}</span><b className="sd on"><i />{live} live{waiting > 0 ? ` · ${waiting} waiting` : ''}</b></div>
-          </div>
           <input className="search" type="search" placeholder="Search clients" aria-label="Search clients" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
         <ChatList st={st} select={pick} q={q} view={view} goDash={() => { setView({ type: 'dash' }); setPanel('chat'); }} history={history} stats={stats} openHist={(c) => { setView({ type: 'history', cid: c }); setPanel('chat'); }} />

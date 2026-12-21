@@ -123,7 +123,7 @@ public class StatsController {
     public List<Map<String, Object>> history(HttpServletRequest req) {
         Principal me = (Principal) req.getAttribute("principal");
         record H(String id, String client, Instant st, Instant en, String note, String mood, String market) {}
-        // only what the advisor wrote and the facts of each session: the conversations themselves are not shown after a session closes
+        // every finished session with its note, mood and the full conversation
         List<H> rows = jdbc.sql("SELECT s.id, s.client_name, s.started_at, s.ended_at, s.end_at, "
                         + "(SELECT n.body FROM note n WHERE n.session_id = s.id ORDER BY n.ts DESC LIMIT 1) AS note, "
                         + "(SELECT n.mood FROM note n WHERE n.session_id = s.id ORDER BY n.ts DESC LIMIT 1) AS mood, "
@@ -135,12 +135,19 @@ public class StatsController {
         for (H r : rows) {
             String name = r.client();
             Instant st = r.st(), en = r.en();
+            List<Map<String, Object>> msgs = jdbc.sql("SELECT direction, body, ts FROM message WHERE session_id = ? ORDER BY ts LIMIT 500").param(r.id())
+                    .query((rs, n) -> {
+                        Map<String, Object> x = new LinkedHashMap<>();
+                        x.put("dir", rs.getString(1)); x.put("text", rs.getString(2)); x.put("ts", at(rs.getTimestamp(3)).toString());
+                        return x;
+                    }).list();
             Map<String, Object> sess = new LinkedHashMap<>();
             sess.put("id", r.id());
             sess.put("startedAt", st == null ? null : st.toString());
             sess.put("durSec", st == null || en == null ? 0 : Math.max(0, Duration.between(st, en).getSeconds()));
             sess.put("note", r.note() == null ? "" : r.note());
             sess.put("mood", r.mood() == null ? "" : r.mood());
+            sess.put("messages", msgs);
             Map<String, Object> c = byClient.computeIfAbsent(name.toLowerCase(), (k) -> {
                 Map<String, Object> m = new LinkedHashMap<>();
                 m.put("client", name); m.put("market", r.market() == null ? "" : r.market()); m.put("sessions", new ArrayList<Map<String, Object>>());

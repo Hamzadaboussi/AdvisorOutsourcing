@@ -58,7 +58,7 @@ class StatsTest {
         assertThat(lina).isNotNull();
         JsonNode s0 = lina.path("sessions").get(0);
         assertThat(s0.path("note").asText()).isEqualTo("asked about love");
-        assertThat(s0.has("messages")).as("closed conversations are not served in the history").isFalse();
+        assertThat(s0.has("messages")).as("the history carries the whole conversation").isTrue();
         assertThat(hist.get(0).path("market").asText()).isEqualTo("Nebula");
         assertThat(get("tok-karim", "/me/history").toString()).doesNotContain("Lina Stats");
     }

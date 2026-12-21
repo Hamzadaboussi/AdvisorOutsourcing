@@ -172,6 +172,6 @@ export interface Stats {
   weekMinutes: number; weekSessions: number; returningPct: number | null;
   requestsToday: number; acceptedToday: number; conversionPct: number | null;
 }
-export interface HistSession { id: string; startedAt: string | null; durSec: number; note: string; mood: string }
+export interface HistSession { id: string; startedAt: string | null; durSec: number; note: string; mood: string; messages: { dir: string; text: string; ts: string }[] }
 export interface HistClient { client: string; market: string; sessions: HistSession[] }
 export interface Prefs { prompts?: Record<string, string>; speed?: { adv?: number; coach?: number }; sections?: { id: string; kind: string; title: string; prompt: string; on: boolean }[] }
