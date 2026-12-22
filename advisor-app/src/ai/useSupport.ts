@@ -11,7 +11,7 @@ import { turnsOf } from './provider';
 import { anglesPrompt, hintPrompt, parseAngles, parseHint, parseIdeas, parseWrap, tarotPrompt, wrapPrompt } from './support';
 import type { Angle, Hint, Recap, WrapDraft } from './support';
 
-const HINT_TIMEOUT_MS = 5000; // the brief says about 3 s or not at all
+const HINT_TIMEOUT_MS = 25000; // the better model needs more time; the hint is dropped if the chat moved on
 const QUIET_KEY = 'advisor_hints_quiet';
 const withTimeout = <T,>(p: Promise<T>, ms: number): Promise<T> => Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new Error('late')), ms))]);
 
@@ -59,7 +59,7 @@ export function useHint(st: State, s: Sess, actions: Actions, file: ClientFile, 
         const raw = await withTimeout(actions.backend.aiComplete(hintPrompt({
           style: promptOf('style', cst.instructions.style?.content), coach: promptOf('coach', cst.instructions.coach?.content),
           name: cs.clientName.split(' ')[0], file: fileText(cs.clientName, cf, ''), turns: turnsOf(cs.messages), recap: cr,
-        }), true), HINT_TIMEOUT_MS);
+        })), HINT_TIMEOUT_MS);
         const h = parseHint(raw);
         const now = L.current.s.messages.filter((m) => m.dir !== 'sys');
         const still = now[now.length - 1]?.id === forId; // the chat moved on: an old hint helps nobody
@@ -101,7 +101,7 @@ export function useSayIt(st: State, s: Sess, actions: Actions, file: ClientFile,
       const raw = await actions.backend.aiComplete(anglesPrompt({
         style: promptOf('style', st.instructions.style?.content), studio: promptOf('studio', st.instructions.studio?.content),
         name: s.clientName.split(' ')[0], file: fileText(s.clientName, file, ''), turns: turnsOf(s.messages), idea: text, tweak, recap,
-      }), true);
+      }));
       const out = parseAngles(raw);
       if (!out) throw new Error('shape');
       setAngles(out.angles); setWarning(out.warning);
