@@ -6,14 +6,16 @@ import type { Msg, Sess, State } from '../state/types';
 import { Av, HANG, SENDI, SPARK, Ticks, colOf, hhmm, mmss } from './avatar';
 import { useNow } from './hooks';
 import { Drawer } from './Drawer';
-import { CareCard, CheckStrip, HintCard, RecapBar, SayIt, WrapUp } from './Support';
+import { CareCard, CheckStrip, RecapBar, Suggestions, WrapUp } from './Support';
+import { useCoach } from '../ai/useCoach';
+import { STAGES } from '../ai/coach';
 import type { WrapDraft } from '../ai/support';
 import { emptyFile } from '../ai/clientfile';
 import type { ClientFile } from '../ai/clientfile';
 import type { HistClient } from '../net/backend';
 import { CHIPS, DECK, EMO, TPL, fillTpl } from './templates';
 import { histDate } from './History';
-import { draftWrap, tarotIdeas, useHint, useRecap, useSayIt } from '../ai/useSupport';
+import { draftWrap, tarotIdeas, useHint, useRecap } from '../ai/useSupport';
 import { useAutopilot } from '../ai/useAutopilot';
 
 const RT = 60, NUDGE_MS = 30_000;
@@ -68,9 +70,12 @@ export function ChatPane({ st, s, actions, draft, setDraft, ai, onBack, duel, pa
   const setFile = (f: ClientFile) => { setFileState(f); if (saveT.current) clearTimeout(saveT.current); saveT.current = setTimeout(() => void actions.backend.saveClientFile(s.clientName, f).catch(() => {}), 600); };
   const auto = useAutopilot(st, s, actions, file, draft);
   const mem = useRecap(actions, s.clientName);
-  const hint = useHint(st, s, actions, file, mem.recap, closed || auto.on);
-  const say = useSayIt(st, s, actions, file, mem.recap);
-  const [sayOpen, setSayOpen] = useState(false);
+  const draftRef = useRef('');
+  draftRef.current = draft;
+  const hint = useHint(st, s, actions, file, mem.recap, closed || auto.on, () => draftRef.current);
+  const coach = useCoach(st, s, actions, ai, file, '');
+  const [tab, setTab] = useState<'coach' | 'file'>('coach');
+  const askRef = useRef<HTMLInputElement>(null);
   const [composerNote, setComposerNote] = useState('');
   const angleRef = useRef<string>('');
   const [pulled, setPulled] = useState('');
@@ -80,11 +85,11 @@ export function ChatPane({ st, s, actions, draft, setDraft, ai, onBack, duel, pa
   const [wrapBusy, setWrapBusy] = useState(false);
   const [wrapVal, setWrapVal] = useState({ summary: '', facts: [] as boolean[], told: [] as boolean[], reminder: true });
   const [wrapConsent, setWrapConsent] = useState(false);
-  const open = (_t?: string) => setDrawer(true);
+  const open = (t?: string) => { setTab(t === 'file' ? 'file' : 'coach'); setDrawer(true); };
   const autoOk = s.channel === 'mock-nebula'; // automatic reply exists only on the simulated marketplace
 
   // scroll only the message list (never the page around it), so the layout stays still
-  useLayoutEffect(() => { const t = taRef.current; if (!t) return; t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, Math.round(window.innerHeight * 0.4)) + 'px'; }, [draft]);
+  useLayoutEffect(() => { const t = taRef.current; if (!t) return; t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, Math.round(window.innerHeight * 0.3)) + 'px'; }, [draft]);
   const toEnd = () => { const el = msgsRef.current; if (el) el.scrollTop = el.scrollHeight; };
   const lastOut = useRef(0);
   useLayoutEffect(() => {
@@ -207,6 +212,7 @@ export function ChatPane({ st, s, actions, draft, setDraft, ai, onBack, duel, pa
       <div className="ctx">
         {file.rel.slice(0, 3).map((r, i) => <button key={i} className="cx" onClick={() => open('file')}>{r.name} · {r.rel.toLowerCase()}</button>)}
         {file.rel.length > 3 && <button className="cx plain" onClick={() => open('file')}>+{file.rel.length - 3} more</button>}
+        <button className="cx file" onClick={() => open('coach')}>Coach{coach.out ? ` · ${STAGES[coach.out.stage]}` : ''}</button>
         <button className="cx file" onClick={() => open('file')}>Client file</button></div>
 
       {auto.stopNote && <div className="crisis" role="alert"><strong>Auto reply is off</strong><span>{auto.stopNote}</span><div className="row"><button className="btn" onClick={auto.clearStop}>Got it</button></div></div>}
@@ -273,10 +279,10 @@ export function ChatPane({ st, s, actions, draft, setDraft, ai, onBack, duel, pa
           ? <CareCard name={name1} said={hint.dangerMsg.text} level="care" onAsk={(q) => setDraft(q)} onSupervisor={() => void actions.alertSupervisor(s.id, hint.dangerMsg!.text)} onDismiss={hint.dismissDanger} />
           : <>
             {hint.risk === 'check' && hint.dangerMsg && <CheckStrip text={hint.dangerMsg.text} name={name1} onClose={hint.dismissDanger} onUse={(q) => setDraft(q)} />}
-            {hint.visible && hint.hint && <HintCard hint={hint.hint} name={name1} pick={hint.pick} onPick={(m, t, d) => { hint.choose(m, t); if (d) { setDraft(d); angleRef.current = d; } setComposerNote(t); taRef.current?.focus(); }} onNotUseful={hint.notUseful} quiet={hint.quiet} setQuiet={hint.setQuiet} busy={hint.busy} />}
-            {hint.quiet && <button className="mchip qoff" onClick={() => hint.setQuiet(false)}>Hints are off · turn on</button>}
+            {!auto.on && <Suggestions hint={hint.hint} name={name1} pick={hint.pick} onPick={(m, t, d) => { hint.choose(m, t); if (d) { setDraft(d); } setComposerNote(t); taRef.current?.focus(); }}
+              auto={hint.auto} setAuto={hint.setAuto} busy={hint.busy} stale={hint.stale} error={hint.error} onGenerate={(a) => void hint.generate(a)} inputRef={askRef} />}
           </>}
-        {sayOpen && <SayIt name={name1} say={say} onClose={() => setSayOpen(false)} onUse={(a) => { setDraft(a.text); angleRef.current = a.text; setComposerNote('Is this about ' + name1 + ', and do you mean it?'); setSayOpen(false); taRef.current?.focus(); }} />}
+
         {pulled && <div className="cardask"><button className="mchip" onClick={cardHelp}>Ideas for {pulled}</button>{cardIdeas.map((x) => <button key={x} className="mchip" onClick={() => { setDraft(x); setComposerNote('Is this about ' + name1 + ', and do you mean it?'); }}>{x}</button>)}</div>}
         {composerNote && <p className="cnote" role="status">{hint.pick ? <><b>{hint.pick}.</b> Edit it so it is yours, then send.</> : composerNote}</p>}
         <div className="chips">{chips.map((k) => <button key={k} className="btn" disabled={off} onClick={() => setDraft(fillTpl(TPL.find((t) => t.k === k)!.t, name1, topic || undefined))}>{k}</button>)}<button className="btn" disabled={off} onClick={pullCard}>Pull a card</button></div>
@@ -289,7 +295,7 @@ export function ChatPane({ st, s, actions, draft, setDraft, ai, onBack, duel, pa
             onKeyDown={(e) => { if (e.key === 'Escape') { setEmo(false); if (tplQ) setDraft(''); } if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void submit(); } }}
             placeholder={`Reply to ${name1}`}
           />
-          <button className="ic aib" onClick={() => { if (!sayOpen && draft.trim() && !say.idea.trim()) say.setIdea(draft.trim()); setSayOpen(!sayOpen); }} aria-expanded={sayOpen} title="Help me say it" aria-label="Help me say it">{SPARK}</button>
+          <button className="ic aib" onClick={() => askRef.current?.focus()} title="Help me say it" aria-label="Help me say it">{SPARK}</button>
           <button className="sendb" onClick={() => void submit()} disabled={!draft.trim() || off} aria-label="Send">{SENDI}</button>
           <div className="menu" hidden={!tplQ}>{tplQ && (tplList.length ? tplList.map((t) => <button key={t.k} onClick={() => setDraft(fillTpl(t.t, name1))}>{t.k}<small>{t.g} · {fillTpl(t.t, name1).slice(0, 60)}…</small></button>) : <button disabled>No template matches</button>)}</div>
           <div className="emo" hidden={!emo}>
@@ -300,7 +306,7 @@ export function ChatPane({ st, s, actions, draft, setDraft, ai, onBack, duel, pa
         </>
       )}
 
-      {drawer && <Drawer s={s} advisorId={advisorId} file={file} setFile={setFile} onClose={() => setDrawer(false)} notes={{ consent: !!mem.recap?.consent, setConsent: (v) => void mem.setConsent(v), forget: () => void mem.forget() }} />}
+      {drawer && <Drawer coach={coach} setDraft={setDraft} tab={tab} setTab={setTab} s={s} advisorId={advisorId} file={file} setFile={setFile} onClose={() => setDrawer(false)} notes={{ consent: !!mem.recap?.consent, setConsent: (v) => void mem.setConsent(v), forget: () => void mem.forget() }} />}
 
       {ending && (
         <div className="alertbg" role="dialog" aria-modal="true" aria-labelledby="end-h">

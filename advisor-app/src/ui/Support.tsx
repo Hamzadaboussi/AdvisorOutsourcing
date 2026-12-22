@@ -1,7 +1,8 @@
 import { useState } from 'react';
+import type React from 'react';
 import type { Risk } from '../ai/danger';
 import { SUPPORT, SUPPORT_FALLBACK } from '../ai/support';
-import type { Angle, Hint, Recap, WrapDraft } from '../ai/support';
+import type { Hint, Recap, WrapDraft } from '../ai/support';
 import { SPARK } from './avatar';
 
 const dayOf = (iso: string): string => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
@@ -22,20 +23,29 @@ export function RecapBar({ recap, name }: { recap: Recap | null; name: string })
   );
 }
 
-/** One hint, up to 3 directions. The advisor picks a direction and writes the message in their own words. */
-export function HintCard({ hint, name, pick, onPick, onNotUseful, quiet, setQuiet, busy }: {
-  hint: Hint; name: string; pick: string; onPick: (move: string, title: string, draft: string) => void; onNotUseful: () => void; quiet: boolean; setQuiet: (v: boolean) => void; busy: boolean;
+/** Three different paths with a ready draft each, plus a box to tell the AI what you want. Always there, always three. */
+export function Suggestions({ hint, name, pick, onPick, auto, setAuto, busy, stale, error, onGenerate, inputRef }: {
+  hint: Hint | null; name: string; pick: string; onPick: (move: string, title: string, draft: string) => void; auto: boolean; setAuto: (v: boolean) => void;
+  busy: boolean; stale: boolean; error: string; onGenerate: (ask: string) => void; inputRef: React.RefObject<HTMLInputElement>;
 }) {
+  const [ask, setAsk] = useState('');
+  const go = () => { onGenerate(ask); setAsk(''); };
   return (
-    <section className="hint" aria-label="A hint for your reply">
-      <header><span className="sp">{SPARK}</span><span className="hl">{name} is really asking</span><span className="grow" />
-        <button className="hq" onClick={() => setQuiet(!quiet)} aria-pressed={quiet}>{quiet ? 'Hints off' : 'Quiet'}</button></header>
-      <p className="need">{hint.need}</p>
-      <div className="dirs">{hint.directions.map((d) => (
-        <button key={d.title} className={`dir${pick === d.title ? ' on' : ''}`} aria-pressed={pick === d.title} onClick={() => onPick(d.move, d.title, d.draft)}><b>{d.title}</b>{d.draft ? <em>{d.draft}</em> : <span>{d.why}</span>}</button>
-      ))}</div>
-      {hint.avoid && <p className="avoid"><b>Avoid:</b> {hint.avoid}</p>}
-      <footer><button className="btn" onClick={onNotUseful}>Not useful</button>{busy && <small className="muted">reading…</small>}</footer>
+    <section className="hint" aria-label="AI suggestions">
+      <header><span className="sp">{SPARK}</span><span className="hl">Three ways to answer {name}</span><span className="grow" />
+        <label className="hq"><input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> Auto</label></header>
+      {hint?.need && <p className="need"><b>{name} is really asking:</b> {hint.need}{stale && !busy ? <i> · new message since</i> : ''}</p>}
+      <div className={`dirs${busy ? ' loading' : ''}`}>
+        {hint ? hint.directions.map((d) => (
+          <button key={d.title} className={`dir${pick === d.title ? ' on' : ''}`} aria-pressed={pick === d.title} onClick={() => onPick(d.move, d.title, d.draft)}><b>{d.title}</b>{d.draft ? <em>{d.draft}</em> : <span>{d.why}</span>}</button>
+        )) : <p className="small muted empty">{busy ? 'Reading the chat…' : `Press Generate for 3 different paths, or tell the AI what you want to say.`}</p>}
+      </div>
+      {hint?.avoid && !busy && <p className="avoid"><b>Avoid:</b> {hint.avoid}</p>}
+      {error && <p className="err" role="alert">{error}</p>}
+      <form className="askrow" onSubmit={(e) => { e.preventDefault(); if (!busy) go(); }}>
+        <input ref={inputRef} value={ask} onChange={(e) => setAsk(e.target.value)} placeholder="Tell the AI what you want, e.g. reassure her but be honest" aria-label="Tell the AI what you want" />
+        <button type="submit" className="btn ai" disabled={busy}>{busy ? 'Thinking…' : 'Generate'}</button>
+      </form>
     </section>
   );
 }
@@ -75,28 +85,6 @@ export function CareCard({ name, said, onAsk, onSupervisor, onDismiss, level }: 
         {found && <ul>{found.lines.map((l) => <li key={l.name}><b>{l.name}</b> {l.number}{l.url && <> · <a href={l.url} target="_blank" rel="noreferrer">{l.url.replace('https://', '')}</a></>}</li>)}</ul>}
         {country === 'other' && <p><a href={SUPPORT_FALLBACK.url} target="_blank" rel="noreferrer">{SUPPORT_FALLBACK.name}</a></p>}
       </div>}
-    </section>
-  );
-}
-
-/** "Help me say it": the advisor's idea first, then 3 angles to choose from and edit. */
-export function SayIt({ name, say, onUse, onClose }: {
-  name: string; say: { idea: string; setIdea: (v: string) => void; angles: Angle[]; warning: string; error: string; busy: boolean; show: () => void; tweak: (t: string) => void };
-  onUse: (a: Angle) => void; onClose: () => void;
-}) {
-  const [free, setFree] = useState('');
-  return (
-    <section className="sayit" aria-label="Help me say it">
-      <label htmlFor="idea">Your idea first. What do you want {name} to feel or know?</label>
-      <textarea id="idea" rows={2} value={say.idea} onChange={(e) => say.setIdea(e.target.value)} />
-      <div className="row"><button className="btn" onClick={onClose}>Close</button><button className="btn ai" disabled={say.busy} onClick={say.show}>{say.busy ? 'Thinking…' : 'Show 3 angles'}</button></div>
-      {say.error && <p className="err" role="alert">{say.error}</p>}
-      {say.warning && <p className="warn">{say.warning}</p>}
-      {say.angles.length > 0 && <>
-        <div className="angles">{say.angles.map((a) => <button key={a.label + a.text} className="angle" onClick={() => onUse(a)}><b>{a.label}</b><span>{a.text}</span></button>)}</div>
-        <div className="row"><button className="mchip" disabled={say.busy} onClick={() => say.tweak('softer')}>Softer</button><button className="mchip" disabled={say.busy} onClick={() => say.tweak('shorter')}>Shorter</button>
-          <form className="free" onSubmit={(e) => { e.preventDefault(); if (free.trim()) { say.tweak(free.trim()); setFree(''); } }}><input value={free} onChange={(e) => setFree(e.target.value)} placeholder="Or tell it what to change" aria-label="Change the angles" /></form></div>
-      </>}
     </section>
   );
 }

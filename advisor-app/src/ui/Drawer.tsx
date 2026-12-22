@@ -1,11 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
+import { SECS, STAGES } from '../ai/coach';
+import type { useCoach } from '../ai/useCoach';
 import { ageOf, signOf } from '../ai/clientfile';
 import type { ClientFile } from '../ai/clientfile';
 import type { Sess } from '../state/types';
 import { Av } from './avatar';
 
+type Coach = ReturnType<typeof useCoach>;
+
 /** The client card, opened beside the chat. (The coach and the studio are gone: the hint and "Help me say it" live above the reply box.) */
-export function Drawer({ s, advisorId, file, setFile, onClose, notes }: {
+export function Drawer({ s, advisorId, file, setFile, onClose, notes, coach, setDraft, tab, setTab }: {
+  coach: Coach; setDraft: (v: string) => void; tab: 'coach' | 'file'; setTab: (t: 'coach' | 'file') => void;
   s: Sess; advisorId: string; file: ClientFile; setFile: (f: ClientFile) => void; onClose: () => void; notes?: { consent: boolean; setConsent: (v: boolean) => void; forget: () => void };
 }) {
   return (
@@ -15,8 +20,10 @@ export function Drawer({ s, advisorId, file, setFile, onClose, notes }: {
         <div><strong>{s.clientName}</strong><span className="small muted">Client card · only you see this</span></div>
         <button className="x" onClick={onClose} aria-label="Close panel">×</button>
       </header>
-      <FileTab s={s} advisorId={advisorId} file={file} setFile={setFile} />
-      {notes && (
+      <nav className="dtabs">{([['coach', 'Coach'], ['file', 'Client file']] as const).map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</nav>
+      {tab === 'coach' && <CoachTab s={s} coach={coach} setDraft={setDraft} />}
+      {tab === 'file' && <FileTab s={s} advisorId={advisorId} file={file} setFile={setFile} />}
+      {tab === 'file' && notes && (
         <section className="notesbox">
           <label className="chk"><input type="checkbox" checked={notes.consent} onChange={(e) => notes.setConsent(e.target.checked)} /> {s.clientName.split(' ')[0]} agreed to notes</label>
           <p className="small muted">Notes, what you told them and reminders are only kept after they agree. Their messages are only sent to an AI provider for this chat.</p>
@@ -26,6 +33,50 @@ export function Drawer({ s, advisorId, file, setFile, onClose, notes }: {
     </aside>
   );
 }
+
+const parts = (t: string) => t.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
+
+function CoachTab({ s, coach, setDraft }: { s: Sess; coach: Coach; setDraft: (v: string) => void }) {
+  const o = coach.out;
+  const closed = s.state !== 'ACTIVE';
+  return (
+    <div className="dscroll tabpane coachv">
+      <div className="chead">
+        <div><b>{o ? STAGES[o.stage] : 'Reading…'}</b><span>{o?.mood ?? ''}{coach.busy ? ' · reading the chat…' : coach.stale ? ' · new messages since the last read' : ''}</span></div>
+        <div className="chb"><button className={`btn${coach.stale && !coach.busy ? ' ai' : ''}`} disabled={coach.busy} onClick={coach.refresh}>Refresh</button></div>
+      </div>
+      {coach.error && <p className="small muted">{coach.error}</p>}
+      {SECS.map((x) => {
+        const d = o?.secs[x.id];
+        return (
+          <section className="cs" key={x.id}>
+            <h4>{x.title}</h4>
+            {x.kind === 'say' ? (
+              <>
+                <div className="draftprev">{parts(d?.text ?? '').map((t, i) => <p key={i}>{t}</p>)}{!d?.text && <p className="small muted">{coach.busy ? 'Reading the chat…' : 'Nothing yet.'}</p>}</div>
+                <div className="tn">
+                  <button className="btn ai" disabled={!d?.text || closed} onClick={() => setDraft(d?.text ?? '')}>Put it in my reply</button>
+                </div>
+              </>
+            ) : !d?.items?.length ? (
+              <p className="small muted">{coach.busy ? 'Reading the chat…' : 'Fills in once Claude has read the chat.'}</p>
+            ) : x.kind === 'plan' ? (
+              <ol className="plan">{d.items.map((it, i) => {
+                const cur = d.current ?? 0;
+                return <li key={i} className={i < cur ? 'done' : i === cur ? 'cur' : ''}><i>{i < cur ? '✓' : i + 1}</i><div><b>{it.t}</b>{i === cur && it.d && <span>{it.d}</span>}</div></li>;
+              })}</ol>
+            ) : (
+              <div className="cc">{d.items.map((it, i) => (
+                <div className="cci" key={i}><div><b>{it.t}</b>{it.d && <span>{it.d}</span>}</div>{it.say && <button className="btn" disabled={closed} onClick={() => setDraft(it.say)}>Use</button>}</div>
+              ))}</div>
+            )}
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
 
 const RELS = ['Cousin', 'Sister', 'Brother', 'Mother', 'Father', 'Partner', 'Ex-partner', 'Friend', 'Child', 'Colleague'];
 

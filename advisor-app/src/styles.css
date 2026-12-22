@@ -187,16 +187,16 @@ table.tbl th,table.tbl td{text-align:left;padding:6px 8px;border-bottom:1px soli
 @media (max-width:1180px){.charts{grid-template-columns:1fr}}
 .alertbg{position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:16px;background:rgba(8,12,16,.5);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
 .alertbg[hidden]{display:none}
-.acard{width:min(440px,100%);background:var(--side);border-radius:22px;padding:26px 24px 22px;display:grid;gap:10px;justify-items:center;text-align:center;box-shadow:0 24px 70px rgba(0,0,0,.4);border-top:6px solid var(--cc);animation:pop .22s ease-out}
+.ocard{width:min(440px,100%);background:var(--side);border-radius:22px;padding:26px 24px 22px;display:grid;gap:10px;justify-items:center;text-align:center;box-shadow:0 24px 70px rgba(0,0,0,.4);border-top:6px solid var(--cc);animation:pop .22s ease-out}
 @keyframes pop{from{transform:scale(.94);opacity:0}}
-.acard .top{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--muted)}
-.acard .top .more{color:var(--accent);font-weight:600}
+.ocard .top{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--muted)}
+.ocard .top .more{color:var(--accent);font-weight:600}
 .bigring{width:116px;height:116px;border-radius:50%;padding:5px;background:conic-gradient(var(--accent) calc(var(--p,100)*1%),var(--rule) 0);display:grid;place-items:center}
 .bigring .av{border:3px solid var(--side)}
-.acard h2{margin:0;font-size:28px;letter-spacing:-.01em}
-.acard blockquote{margin:2px 0;padding:10px 14px;background:var(--bg);border-radius:14px;font-size:16px}
-.acard .cd{font-size:14px}
-.acard .btns{display:flex;gap:10px;align-items:center;margin-top:4px}
+.ocard h2{margin:0;font-size:28px;letter-spacing:-.01em}
+.ocard blockquote{margin:2px 0;padding:10px 14px;background:var(--bg);border-radius:14px;font-size:16px}
+.ocard .cd{font-size:14px}
+.ocard .btns{display:flex;gap:10px;align-items:center;margin-top:4px}
 .cbody{flex:1;min-height:0;overflow:auto;background:var(--bg);padding-bottom:12px}
 .cbody section{margin:10px 12px 0;padding:12px;border:1px solid var(--rule);border-radius:12px;background:var(--side);display:grid;gap:8px}
 .cbody h4{margin:0;font:500 11px var(--mono);text-transform:uppercase;letter-spacing:.08em;color:var(--ai)}
@@ -377,9 +377,9 @@ button.cx.plain{cursor:pointer}
 .dash.anim .prog i{animation:fillw 1.1s .35s cubic-bezier(.2,.8,.2,1) backwards}
 .prog i{transition:width .9s cubic-bezier(.2,.8,.2,1)}
 .dcard{transition:transform .2s,box-shadow .2s}.kpi:hover,.ch:hover{transform:translateY(-2px);box-shadow:0 8px 22px rgba(0,0,0,.08)}
-.acard>*{animation:riseIn .45s cubic-bezier(.2,.8,.2,1) backwards}
-.acard>:nth-child(2){animation-delay:.05s}.acard>:nth-child(3){animation-delay:.1s}.acard>:nth-child(4){animation-delay:.15s}.acard>:nth-child(5){animation-delay:.2s}.acard>:nth-child(6){animation-delay:.25s}
-.acard .btn.brand{animation:ringp 1.5s ease-out 3}
+.ocard>*{animation:riseIn .45s cubic-bezier(.2,.8,.2,1) backwards}
+.ocard>:nth-child(2){animation-delay:.05s}.ocard>:nth-child(3){animation-delay:.1s}.ocard>:nth-child(4){animation-delay:.15s}.ocard>:nth-child(5){animation-delay:.2s}.ocard>:nth-child(6){animation-delay:.25s}
+.ocard .btn.brand{animation:ringp 1.5s ease-out 3}
 .li{transition:background .15s}
 @media (max-width:1180px){.pane.dock>:not(.drawer){margin-right:0}}
 .aistat{margin-top:4px;display:inline-flex;align-items:center;gap:6px;color:var(--muted)}
@@ -631,5 +631,14 @@ html,body,#root{height:100%}
 @media (max-width:700px){.hint,.care{max-height:34vh}.hint,.sayit,.care,.checkstrip,.recap,.cardask,.cnote,.qoff{margin:0 8px 6px}}
 @media (max-width:700px){.autotog span{display:none}}
 .comp{align-items:flex-end}
-.comp textarea{resize:none;overflow-y:auto;max-height:40vh;line-height:1.4}
+.comp textarea{resize:none;overflow-y:auto;max-height:30vh;line-height:1.4}
 .dir em{font-style:normal;font-size:14px;color:var(--ink)}
+.hint .hq{display:flex;align-items:center;gap:5px;font:600 12px var(--font);color:var(--muted);cursor:pointer}
+.hint .need{margin:0;font-size:13px}.hint .need i{color:var(--muted);font-style:normal}
+.dirs.loading{opacity:.55}
+.dirs .empty{margin:0;padding:8px 2px}
+.dir em{display:block;margin-top:2px}
+.askrow{display:flex;gap:8px}
+.askrow input{flex:1;min-width:0;border:1px solid var(--rule);background:var(--bg);color:var(--ink);border-radius:99px;padding:9px 14px;font:inherit;font-size:14px}
+.hint .err{margin:0;font-size:13px;color:var(--accent)}
+@media (min-width:900px){.dirs{grid-template-columns:repeat(3,1fr)}}

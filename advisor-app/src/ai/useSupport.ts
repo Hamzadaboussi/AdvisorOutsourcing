@@ -24,16 +24,16 @@ export function useRecap(actions: Actions, name: string) {
 }
 
 /**
- * One hint above the reply box: what the client is really asking and up to three directions.
- * It is shown only if it arrives in time and is valid, it waits for the client after the advisor writes, and it can be hidden.
+ * Three suggestions (different paths, each with a ready draft) above the reply box.
+ * They are made when the client writes (unless Auto is off) and whenever the advisor presses Generate, with or without an instruction.
  */
-export function useHint(st: State, s: Sess, actions: Actions, file: ClientFile, recap: Recap | null, off: boolean) {
+export function useHint(st: State, s: Sess, actions: Actions, file: ClientFile, recap: Recap | null, off: boolean, typedNow: () => string) {
   const [hint, setHint] = useState<{ forId: string; h: Hint; ms: number } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [hiddenFor, setHiddenFor] = useState<string>('');
+  const [error, setError] = useState('');
   const [pick, setPick] = useState<string>('');
   const [careDismissed, setCareDismissed] = useState<ReadonlySet<string>>(new Set());
-  const [quiet, setQuietState] = useState(() => { try { return localStorage.getItem(QUIET_KEY) === '1'; } catch { return false; } });
+  const [auto, setAutoState] = useState(() => { try { return localStorage.getItem(QUIET_KEY) !== '1'; } catch { return true; } });
   const running = useRef(false);
   const L = useRef({ s, st, file, recap });
   L.current = { s, st, file, recap };
@@ -43,44 +43,45 @@ export function useHint(st: State, s: Sess, actions: Actions, file: ClientFile, 
   const lastIn = last && last.dir === 'in' ? last : null;
   const danger = useMemo(() => dangerOf(s.messages, careDismissed), [s.messages, careDismissed]);
   const risk: Risk = worse(danger.level, hint && lastIn && hint.forId === lastIn.id ? hint.h.risk : 'none');
+  const setAuto = (v: boolean) => { setAutoState(v); try { localStorage.setItem(QUIET_KEY, v ? '0' : '1'); } catch { /* private mode */ } };
 
-  const setQuiet = (v: boolean) => { setQuietState(v); try { localStorage.setItem(QUIET_KEY, v ? '1' : '0'); } catch { /* private mode */ } };
+  const run = useCallback(async (ask: string, auto: boolean) => {
+    if (running.current) return;
+    running.current = true; setBusy(true); setError('');
+    const { s: cs, st: cst, file: cf, recap: cr } = L.current;
+    const now0 = cs.messages.filter((m) => m.dir !== 'sys');
+    const forId = now0[now0.length - 1]?.id ?? '';
+    const t0 = Date.now();
+    try {
+      const raw = await withTimeout(actions.backend.aiComplete(hintPrompt({
+        style: promptOf('style', cst.instructions.style?.content), coach: promptOf('coach', cst.instructions.coach?.content),
+        name: cs.clientName.split(' ')[0], file: fileText(cs.clientName, cf, ''), turns: turnsOf(cs.messages), recap: cr, ask: ask || undefined, typed: typedNow().trim() || undefined,
+      })), HINT_TIMEOUT_MS);
+      const h = parseHint(raw);
+      if (!h) throw new Error('shape');
+      const now = L.current.s.messages.filter((m) => m.dir !== 'sys');
+      if (auto && now[now.length - 1]?.id !== forId) return; // the chat moved on while an automatic hint was being made
+      const ms = Date.now() - t0;
+      setHint({ forId, h, ms }); setPick('');
+      actions.backend.aiLog({ sessionId: cs.id, kind: h.risk === 'care' ? 'CARE' : 'HINT', move: h.directions[0]?.move, outcome: 'SHOWN', latencyMs: ms });
+    } catch (e) {
+      console.debug('hint:', String(e));
+      if (!auto) setError('The AI did not answer in time. Press Generate to try again.');
+    } finally { running.current = false; setBusy(false); }
+  }, [actions, typedNow]);
 
+  // a new client message: make suggestions by itself (Auto), once the advisor is not typing
   useEffect(() => {
-    if (!lastIn || off || quiet || s.state !== 'ACTIVE' || running.current) return;
-    if (hint?.forId === lastIn.id) return;
-    const t = setTimeout(async () => {
-      if (L.current.s.typing) return; // the effect runs again when typing stops
-      running.current = true; setBusy(true);
-      const forId = lastIn.id;
-      const t0 = Date.now();
-      try {
-        const { s: cs, st: cst, file: cf, recap: cr } = L.current;
-        const raw = await withTimeout(actions.backend.aiComplete(hintPrompt({
-          style: promptOf('style', cst.instructions.style?.content), coach: promptOf('coach', cst.instructions.coach?.content),
-          name: cs.clientName.split(' ')[0], file: fileText(cs.clientName, cf, ''), turns: turnsOf(cs.messages), recap: cr,
-        })), HINT_TIMEOUT_MS);
-        const h = parseHint(raw);
-        const now = L.current.s.messages.filter((m) => m.dir !== 'sys');
-        const still = now[now.length - 1]?.id === forId; // the chat moved on: an old hint helps nobody
-        if (h && still) {
-          const ms = Date.now() - t0;
-          setHint({ forId, h, ms });
-          setPick('');
-          actions.backend.aiLog({ sessionId: cs.id, kind: h.risk === 'care' ? 'CARE' : 'HINT', move: h.directions[0]?.move, outcome: 'SHOWN', latencyMs: ms });
-        }
-      } catch (e) { console.debug('hint:', String(e)); } finally { running.current = false; setBusy(false); }
-    }, 700);
+    if (!lastIn || off || !auto || s.state !== 'ACTIVE' || hint?.forId === lastIn.id) return;
+    const t = setTimeout(() => { if (!L.current.s.typing) void run('', true); }, 700);
     return () => clearTimeout(t);
-  }, [lastIn?.id, off, quiet, s.state, s.typing]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [lastIn?.id, off, auto, s.state, s.typing]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const current = hint && lastIn && hint.forId === lastIn.id ? hint : null;
-  const visible = !!current && !quiet && hiddenFor !== current.forId && risk !== 'care';
   return {
-    hint: current?.h ?? null, visible, busy, quiet, setQuiet,
+    hint: hint?.h ?? null, stale: !!hint && !!lastIn && hint.forId !== lastIn.id, busy, error, auto, setAuto,
+    generate: (ask: string) => run(ask.trim(), false),
     risk, dangerMsg: danger.msg,
-    pick, choose: (move: string, title: string) => { setPick(title); if (current) actions.backend.aiLog({ sessionId: s.id, kind: 'HINT', move, outcome: 'PICKED', latencyMs: current.ms }); },
-    notUseful: () => { if (current) { setHiddenFor(current.forId); actions.backend.aiLog({ sessionId: s.id, kind: 'HINT', move: current.h.directions[0]?.move, outcome: 'DISMISSED', latencyMs: current.ms }); } },
+    pick, choose: (move: string, title: string) => { setPick(title); if (hint) actions.backend.aiLog({ sessionId: s.id, kind: 'HINT', move, outcome: 'PICKED', latencyMs: hint.ms }); },
     dismissDanger: () => { if (danger.msg) { setCareDismissed((p) => new Set([...p, danger.msg!.id])); actions.backend.aiLog({ sessionId: s.id, kind: 'CARE', outcome: 'DISMISSED' }); } },
     clearPick: () => setPick(''),
   };
