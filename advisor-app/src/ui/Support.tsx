@@ -24,7 +24,7 @@ export function RecapBar({ recap, name }: { recap: Recap | null; name: string })
 
 /** One hint, up to 3 directions. The advisor picks a direction and writes the message in their own words. */
 export function HintCard({ hint, name, pick, onPick, onNotUseful, quiet, setQuiet, busy }: {
-  hint: Hint; name: string; pick: string; onPick: (move: string, title: string) => void; onNotUseful: () => void; quiet: boolean; setQuiet: (v: boolean) => void; busy: boolean;
+  hint: Hint; name: string; pick: string; onPick: (move: string, title: string, draft: string) => void; onNotUseful: () => void; quiet: boolean; setQuiet: (v: boolean) => void; busy: boolean;
 }) {
   return (
     <section className="hint" aria-label="A hint for your reply">
@@ -32,7 +32,7 @@ export function HintCard({ hint, name, pick, onPick, onNotUseful, quiet, setQuie
         <button className="hq" onClick={() => setQuiet(!quiet)} aria-pressed={quiet}>{quiet ? 'Hints off' : 'Quiet'}</button></header>
       <p className="need">{hint.need}</p>
       <div className="dirs">{hint.directions.map((d) => (
-        <button key={d.title} className={`dir${pick === d.title ? ' on' : ''}`} aria-pressed={pick === d.title} onClick={() => onPick(d.move, d.title)}><b>{d.title}</b><span>{d.why}</span></button>
+        <button key={d.title} className={`dir${pick === d.title ? ' on' : ''}`} aria-pressed={pick === d.title} onClick={() => onPick(d.move, d.title, d.draft)}><b>{d.title}</b>{d.draft ? <em>{d.draft}</em> : <span>{d.why}</span>}</button>
       ))}</div>
       {hint.avoid && <p className="avoid"><b>Avoid:</b> {hint.avoid}</p>}
       <footer><button className="btn" onClick={onNotUseful}>Not useful</button>{busy && <small className="muted">reading…</small>}</footer>

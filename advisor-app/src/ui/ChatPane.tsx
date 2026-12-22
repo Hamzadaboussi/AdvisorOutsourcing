@@ -84,6 +84,7 @@ export function ChatPane({ st, s, actions, draft, setDraft, ai, onBack, duel, pa
   const autoOk = s.channel === 'mock-nebula'; // automatic reply exists only on the simulated marketplace
 
   // scroll only the message list (never the page around it), so the layout stays still
+  useLayoutEffect(() => { const t = taRef.current; if (!t) return; t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, Math.round(window.innerHeight * 0.4)) + 'px'; }, [draft]);
   const toEnd = () => { const el = msgsRef.current; if (el) el.scrollTop = el.scrollHeight; };
   const lastOut = useRef(0);
   useLayoutEffect(() => {
@@ -272,12 +273,12 @@ export function ChatPane({ st, s, actions, draft, setDraft, ai, onBack, duel, pa
           ? <CareCard name={name1} said={hint.dangerMsg.text} level="care" onAsk={(q) => setDraft(q)} onSupervisor={() => void actions.alertSupervisor(s.id, hint.dangerMsg!.text)} onDismiss={hint.dismissDanger} />
           : <>
             {hint.risk === 'check' && hint.dangerMsg && <CheckStrip text={hint.dangerMsg.text} name={name1} onClose={hint.dismissDanger} onUse={(q) => setDraft(q)} />}
-            {hint.visible && hint.hint && <HintCard hint={hint.hint} name={name1} pick={hint.pick} onPick={(m, t) => { hint.choose(m, t); setComposerNote(t); }} onNotUseful={hint.notUseful} quiet={hint.quiet} setQuiet={hint.setQuiet} busy={hint.busy} />}
+            {hint.visible && hint.hint && <HintCard hint={hint.hint} name={name1} pick={hint.pick} onPick={(m, t, d) => { hint.choose(m, t); if (d) { setDraft(d); angleRef.current = d; } setComposerNote(t); taRef.current?.focus(); }} onNotUseful={hint.notUseful} quiet={hint.quiet} setQuiet={hint.setQuiet} busy={hint.busy} />}
             {hint.quiet && <button className="mchip qoff" onClick={() => hint.setQuiet(false)}>Hints are off · turn on</button>}
           </>}
         {sayOpen && <SayIt name={name1} say={say} onClose={() => setSayOpen(false)} onUse={(a) => { setDraft(a.text); angleRef.current = a.text; setComposerNote('Is this about ' + name1 + ', and do you mean it?'); setSayOpen(false); taRef.current?.focus(); }} />}
         {pulled && <div className="cardask"><button className="mchip" onClick={cardHelp}>Ideas for {pulled}</button>{cardIdeas.map((x) => <button key={x} className="mchip" onClick={() => { setDraft(x); setComposerNote('Is this about ' + name1 + ', and do you mean it?'); }}>{x}</button>)}</div>}
-        {composerNote && <p className="cnote" role="status">{hint.pick ? <><b>Your direction:</b> {hint.pick}. Write it your way.</> : composerNote}</p>}
+        {composerNote && <p className="cnote" role="status">{hint.pick ? <><b>{hint.pick}.</b> Edit it so it is yours, then send.</> : composerNote}</p>}
         <div className="chips">{chips.map((k) => <button key={k} className="btn" disabled={off} onClick={() => setDraft(fillTpl(TPL.find((t) => t.k === k)!.t, name1, topic || undefined))}>{k}</button>)}<button className="btn" disabled={off} onClick={pullCard}>Pull a card</button></div>
         <div className="comp">
           <button className="ic" title="Templates" aria-label="Templates" disabled={off} onClick={() => { setDraft('/'); taRef.current?.focus(); }}>/</button>
@@ -288,7 +289,7 @@ export function ChatPane({ st, s, actions, draft, setDraft, ai, onBack, duel, pa
             onKeyDown={(e) => { if (e.key === 'Escape') { setEmo(false); if (tplQ) setDraft(''); } if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void submit(); } }}
             placeholder={`Reply to ${name1}`}
           />
-          <button className="ic aib" onClick={() => setSayOpen(!sayOpen)} aria-expanded={sayOpen} title="Help me say it" aria-label="Help me say it">{SPARK}</button>
+          <button className="ic aib" onClick={() => { if (!sayOpen && draft.trim() && !say.idea.trim()) say.setIdea(draft.trim()); setSayOpen(!sayOpen); }} aria-expanded={sayOpen} title="Help me say it" aria-label="Help me say it">{SPARK}</button>
           <button className="sendb" onClick={() => void submit()} disabled={!draft.trim() || off} aria-label="Send">{SENDI}</button>
           <div className="menu" hidden={!tplQ}>{tplQ && (tplList.length ? tplList.map((t) => <button key={t.k} onClick={() => setDraft(fillTpl(t.t, name1))}>{t.k}<small>{t.g} · {fillTpl(t.t, name1).slice(0, 60)}…</small></button>) : <button disabled>No template matches</button>)}</div>
           <div className="emo" hidden={!emo}>

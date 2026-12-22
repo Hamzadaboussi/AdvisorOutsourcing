@@ -630,3 +630,6 @@ html,body,#root{height:100%}
 .notesbox{display:grid;gap:8px;padding:12px 14px;border-top:1px solid var(--rule)}
 @media (max-width:700px){.hint,.care{max-height:34vh}.hint,.sayit,.care,.checkstrip,.recap,.cardask,.cnote,.qoff{margin:0 8px 6px}}
 @media (max-width:700px){.autotog span{display:none}}
+.comp{align-items:flex-end}
+.comp textarea{resize:none;overflow-y:auto;max-height:40vh;line-height:1.4}
+.dir em{font-style:normal;font-size:14px;color:var(--ink)}

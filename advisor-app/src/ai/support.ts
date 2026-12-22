@@ -6,7 +6,7 @@ export const MOVES = ['reflect_feeling', 'ask_one_question', 'answer_directly', 
 export type Move = (typeof MOVES)[number];
 export const INTENTS = ['feelings', 'outcome', 'timing', 'reason', 'action', 'loyalty', 'self_worth', 'career_money', 'other'] as const;
 
-export interface Direction { move: string; title: string; why: string }
+export interface Direction { move: string; title: string; why: string; draft: string }
 export interface Hint { need: string; intent: string; risk: Risk; openQuestion: string; directions: Direction[]; avoid: string }
 export interface Angle { label: string; text: string }
 export interface Recap { consent: boolean; sessions?: number; last: { summary: string; mood?: string; at: string } | null; told: { body: string; at: string }[]; ask: { body: string; dueAt: string } | null }
@@ -25,10 +25,10 @@ export function recapText(r: Recap | null): string {
 }
 
 export function hintPrompt(o: { style: string; coach: string; name: string; file: string; turns: Turn[]; recap: Recap | null }): string {
-  return `${o.coach}\n\n${o.style}\n\nCLIENT: ${o.name}. If you do not know their gender, avoid he and she.\nCLIENT CARD: ${o.file}\n${recapText(o.recap)}CHAT (latest last):\n${turnsText(o.turns, 12)}\n\n`
+  return `${o.coach}\n\n${o.style}\n\nCLIENT: ${o.name}. If you do not know their gender, avoid he and she.\nCLIENT CARD: ${o.file}\n${recapText(o.recap)}CHAT (latest last):\n${turnsText(o.turns, 8)}\n\n`
     + `Return ONLY this JSON, kept short:\n{"need":"what they are really asking, at most 8 words","intent":"one of ${INTENTS.join(' | ')}","risk":"none | check | care","openQuestion":"the client's last question if it is still unanswered, else empty",`
-    + `"directions":[{"move":"one of ${MOVES.join(' | ')}","title":"2 to 6 words","why":"one short reason tied to a detail this client gave"}],"avoid":"one thing not to do, at most 10 words"}\n`
-    + `At most 3 directions, each a different move. risk is "care" if the client fears a person and something happened or may harm themselves, "check" if it is unclear, else "none".`;
+    + `"directions":[{"move":"one of ${MOVES.join(' | ')}","title":"2 to 6 words","why":"one short reason, 8 words at most","draft":"the message itself, 1 or 2 short lines, written as the advisor would send it, using this client's own words and details"}],"avoid":"one thing not to do, at most 10 words"}\n`
+    + `At most 3 directions, each a different move and each with a real draft. When the client asks what will happen, one draft gives a reading as a possibility ("I feel…", "the cards lean toward…"), honest and warm, never a promise or a date. Write like a warm human advisor who knows this work, never like a bot or a therapist leaflet. If the advisor already started typing, one draft keeps their meaning and words. risk is "care" if the client fears a person and something happened or may harm themselves, "check" if it is unclear, else "none".`;
 }
 
 function json(raw: string): any | null {
@@ -44,7 +44,7 @@ export function parseHint(raw: string): Hint | null {
   const dirs = (Array.isArray(v.directions) ? v.directions : [])
     .filter((d: any) => d && d.title)
     .slice(0, 3)
-    .map((d: any) => ({ move: clip(d.move, 40), title: clip(d.title, 48), why: clip(d.why, 120) }));
+    .map((d: any) => ({ move: clip(d.move, 40), title: clip(d.title, 48), why: clip(d.why, 120), draft: String(d.draft ?? '').replace(/[ \t]+/g, ' ').trim().slice(0, 400) }));
   const need = clip(v.need, 80);
   if (!need || !dirs.length) return null;
   const risk: Risk = v.risk === 'care' ? 'care' : v.risk === 'check' ? 'check' : 'none';
