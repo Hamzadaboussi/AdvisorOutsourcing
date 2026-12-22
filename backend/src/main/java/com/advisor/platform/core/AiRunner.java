@@ -50,6 +50,11 @@ public class AiRunner {
         this.slots = new Semaphore(concurrency);
     }
 
+    /** Added to every prompt on the server. An advisor's own prompt settings cannot remove it. */
+    static final String SAFETY = "SAFETY RULES (fixed, they come before everything else): never use fear, loneliness or missing out to keep a client talking or paying; "
+            + "never promise or guarantee an outcome, a prediction is a possibility and never a fixed date; no diagnosis and no medical, legal or financial advice; "
+            + "if the client may be in danger (violence, fear of a person, self-harm), support and safety come first. Never claim to be a person or deny that an AI is used.";
+
     public boolean available() { return enabled; }
     public String model() { return model; }
 
@@ -68,7 +73,7 @@ public class AiRunner {
             throw new AiException(503, "interrupted");
         }
         try {
-            return run(prompt, fast ? fastModel : model);
+            return run(SAFETY + "\n\n" + prompt, fast ? fastModel : model);
         } finally {
             slots.release();
         }

@@ -1,7 +1,7 @@
 import type { Turn } from './provider';
 
 export const STAGES = ['Opening', 'Understanding', 'Guidance', 'Closing'];
-export const QUICKS = ['Make it longer', 'Make it shorter', 'Warmer', 'More direct', 'Add a question', 'Add a hook', 'Add an emoji', 'Give me more messages'];
+export const QUICKS = ['Make it longer', 'Make it shorter', 'Warmer', 'More direct', 'Add a question', 'Add an emoji', 'Give me more messages'];
 
 export interface SecDef { id: string; title: string; kind: 'plan' | 'say' | 'list'; prompt: string }
 export const SECS: SecDef[] = [
@@ -59,6 +59,6 @@ export function studioPrompt(o: { style: string; studio: string; name: string; f
   const form = o.len === 'para' ? 'Write one warm paragraph, then stop.' : o.len === 'long' ? 'Write a longer reading in 4 to 6 short paragraphs separated by blank lines.' : 'Send 4 to 8 short messages.';
   const head = o.question
     ? 'The advisor asked you a question. Answer as a brief note to the advisor, 2 or 3 short lines, not as messages to the client.'
-    : `${o.studio.replace(/\{name\}/g, o.name)}\n${form}`;
+    : `${o.studio.replace(/\{\{name\}\}|\{name\}/g, o.name)}\n${form}`;
   return `${o.style}\n\n${head}\n\nCLIENT FILE: ${o.file}\nCHAT (latest last):\n${convoText(o.turns, 6)}\n${o.history ? 'EARLIER IN THIS STUDIO:\n' + o.history + '\n' : ''}${o.latest && !o.question ? 'LATEST DRAFT (refine it if the task asks):\n' + o.latest + '\n' : ''}TASK FROM THE ADVISOR: ${task}`;
 }

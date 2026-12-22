@@ -107,7 +107,7 @@ public class AdvisorSocketHandler extends TextWebSocketHandler {
             case "claim":
                 return sessions.claim(who.id(), n.path("sessionId").asText());
             case "send_message":
-                return messages.send(who.id(), n.path("sessionId").asText(), n.path("text").asText(""), n.path("clientMsgId").asText(null));
+                return messages.send(who.id(), n.path("sessionId").asText(), n.path("text").asText(""), n.path("clientMsgId").asText(null), n.path("source").asText("HUMAN"));
             case "typing":
                 messages.typing(who.id(), n.path("sessionId").asText(), n.path("typing").asBoolean());
                 return Map.of();

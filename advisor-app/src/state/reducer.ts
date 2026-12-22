@@ -19,7 +19,7 @@ const sys = (text: string, ts: string): Msg => ({ id: 'sys-' + ts + text, dir: '
 
 function newSess(p: any): Sess {
   return {
-    id: p.sessionId, clientName: p.clientName ?? 'Client', market: p.market, state: p.state ?? 'ACTIVE',
+    id: p.sessionId, clientName: p.clientName ?? 'Client', market: p.market, channel: p.channel, state: p.state ?? 'ACTIVE',
     startedAt: p.startedAt, endAt: p.endAt, packMs: p.packMs ?? 300000, overReason: p.overReason ?? null,
     typing: false, warned: 0,
     messages: (p.backlog ?? p.messages ?? []).map((m: any): Msg => ({

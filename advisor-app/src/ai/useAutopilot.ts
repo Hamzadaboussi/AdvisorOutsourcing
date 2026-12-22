@@ -3,6 +3,7 @@ import { typeMs } from '../actions';
 import type { Actions } from '../actions';
 import type { Msg, Sess, State } from '../state/types';
 import { asParts, convoText } from './coach';
+import { riskOf } from './danger';
 import { fileText } from './clientfile';
 import type { ClientFile } from './clientfile';
 import { promptOf } from './prefs';
@@ -10,7 +11,8 @@ import { turnsOf } from './provider';
 
 export type AutoPhase = 'off' | 'idle' | 'waiting' | 'paused' | 'thinking' | 'typing';
 
-export const SENSITIVE = /(kill myself|end my life|suicid|want to die|wanna die|don'?t want to (live|be here)|hurt myself|self.?harm|no reason to live|can'?t go on|cant go on|hopeless)/i;
+/** The automatic reply stops for anything the danger filter rates above none. */
+export const SENSITIVE = { test: (t: string): boolean => riskOf(t) !== 'none' };
 const QUIET_MS = 1400;      // the client must have stopped writing this long before the AI starts answering
 const MAX_STEERS = 6;
 
@@ -156,7 +158,7 @@ export function useAutopilot(st: State, s: Sess, actions: Actions, file: ClientF
               style: promptOf('style', cst.instructions.style?.content), studio: promptOf('studio', cst.instructions.studio?.content),
               name: firstName, file: fileText(cs.clientName, L.current.file, ''), convo: convoText(turnsOf(cs.messages), 14),
               unread: unread.map((m) => m.text), shape, steers: sv, proactive, merged, first,
-            }) + (attempt ? `\n\nYour last attempt was not a message for ${firstName}. Write only what you would say to ${firstName} directly.` : ''), true);
+            }) + (attempt ? `\n\nYour last attempt was not a message for ${firstName}. Write only what you would say to ${firstName} directly.` : ''), true, { sessionId: sid });
             setLive(true); gotAnswer = true;
           } catch { text = ''; }
           if (!alive()) return;
@@ -183,7 +185,7 @@ export function useAutopilot(st: State, s: Sess, actions: Actions, file: ClientF
           setLeft(lines.length - i); setPhase('typing');
           actions.typing(sid, true);
           if (!(await nap(typeMs(lines[i])))) return;
-          await actions.send(sid, lines[i]);
+          await actions.send(sid, lines[i], 'AUTO');
           merged = true;
           if (i < lines.length - 1) { actions.typing(sid, false); if (!(await nap(gapMs()))) return; }
         }

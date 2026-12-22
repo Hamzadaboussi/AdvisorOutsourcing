@@ -60,6 +60,7 @@ public class MeController {
                 m.put("sessionId", s.id());
                 m.put("clientName", s.clientName());
                 m.put("market", sessions.market(s.accountId()));
+                m.put("channel", sessions.channelOf(s.accountId()));
                 m.put("state", s.state());
                 m.put("startedAt", String.valueOf(s.startedAt()));
                 m.put("endAt", String.valueOf(s.endAt()));
@@ -112,6 +113,13 @@ public class MeController {
     @PostMapping("/ai/complete")
     public ResponseEntity<Map<String, Object>> aiComplete(HttpServletRequest req, @RequestBody Map<String, String> body) {
         Principal me = (Principal) req.getAttribute("principal");
+        if ("auto".equals(body.get("purpose"))) { // the automatic reply may only run for a session on the simulated marketplace
+            var sess = body.get("sessionId") == null ? java.util.Optional.<Sess>empty() : sessions.get(body.get("sessionId"));
+            if (sess.isEmpty() || !me.id().equals(sess.get().advisorId())
+                    || !MessageService.AUTO_CHANNEL.equals(sessions.channelOf(sess.get().accountId()))) {
+                return ResponseEntity.status(403).body(Map.of("error", "Automatic replies are only allowed on the simulated marketplace."));
+            }
+        }
         try {
             return ResponseEntity.ok(Map.of("text", ai.complete(me.id(), body.get("prompt"), "fast".equals(body.get("model")))));
         } catch (AiRunner.AiException e) {

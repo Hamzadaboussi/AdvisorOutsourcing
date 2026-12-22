@@ -40,11 +40,11 @@ export class Backend {
   }
 
   /** Runs a prompt on Claude through the platform. Throws with the HTTP status when the AI is not available. */
-  async aiComplete(prompt: string, fast = false): Promise<string> {
+  async aiComplete(prompt: string, fast = false, auto?: { sessionId: string }): Promise<string> {
     const r = await fetch(this.base + '/me/ai/complete', {
       method: 'POST',
       headers: { authorization: 'Bearer ' + this.token, 'content-type': 'application/json' },
-      body: JSON.stringify({ prompt, model: fast ? 'fast' : undefined }),
+      body: JSON.stringify({ prompt, model: fast ? 'fast' : undefined, purpose: auto ? 'auto' : undefined, sessionId: auto?.sessionId }),
     });
     if (!r.ok) throw Object.assign(new Error('ai ' + r.status), { status: r.status });
     aiCountToday(1);
@@ -64,6 +64,27 @@ export class Backend {
   async saveClientFile(name: string, f: ClientFile): Promise<void> {
     const r = await fetch(`${this.base}/me/clients/${encodeURIComponent(name)}/file`, { method: 'PUT', headers: { authorization: 'Bearer ' + this.token, 'content-type': 'application/json' }, body: JSON.stringify(f) });
     if (!r.ok) throw new Error('save ' + r.status);
+  }
+
+  private async http(method: string, path: string, body?: unknown): Promise<Response> {
+    return fetch(this.base + path, { method, headers: { authorization: 'Bearer ' + this.token, 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+  }
+  recap(name: string): Promise<Recap> { return this.rest(`/me/clients/${encodeURIComponent(name)}/recap`); }
+  async setConsent(name: string, given: boolean): Promise<void> {
+    const r = await this.http('POST', `/me/clients/${encodeURIComponent(name)}/consent`, { given });
+    if (!r.ok) throw new Error('consent ' + r.status);
+  }
+  async saveWrapup(name: string, body: { sessionId: string; facts: string[]; told: string[]; reminder: { text: string; dueAt: string } | null }): Promise<void> {
+    const r = await this.http('POST', `/me/clients/${encodeURIComponent(name)}/wrapup`, body);
+    if (!r.ok) throw Object.assign(new Error('wrapup ' + r.status), { status: r.status });
+  }
+  async forgetClient(name: string): Promise<void> {
+    const r = await this.http('DELETE', `/me/clients/${encodeURIComponent(name)}/memory`);
+    if (!r.ok) throw new Error('forget ' + r.status);
+  }
+  /** What the AI showed and what the advisor did with it. Best effort: a failed log never blocks the chat. */
+  aiLog(e: { sessionId: string; kind: 'HINT' | 'ANGLE' | 'CARE'; move?: string; outcome: 'SHOWN' | 'PICKED' | 'EDITED' | 'UNCHANGED' | 'DISMISSED'; latencyMs?: number }): void {
+    void this.http('POST', '/me/ai/log', e).catch(() => {});
   }
 
   async aiStatus(): Promise<{ available: boolean; model: string }> { return this.rest('/me/ai/status'); }
@@ -158,6 +179,7 @@ export class Backend {
   }
 }
 
+import type { Recap } from '../ai/support';
 import type { ClientFile } from '../ai/clientfile';
 
 /** How many AI answers this browser asked for today (shown on the dashboard). */

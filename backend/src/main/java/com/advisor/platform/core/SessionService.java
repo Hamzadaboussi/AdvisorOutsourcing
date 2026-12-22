@@ -136,6 +136,7 @@ public class SessionService {
         started.put("advisorId", advisorId);
         started.put("clientName", s.clientName());
         started.put("market", repo.market(s.accountId()));
+        started.put("channel", repo.channelOf(s.accountId()));
         started.put("startedAt", now.toString());
         started.put("endAt", endAt.toString());
         started.put("packMs", s.packMs());
@@ -262,6 +263,7 @@ public class SessionService {
         started.put("advisorId", toAdvisorId);
         started.put("clientName", n.clientName());
         started.put("market", repo.market(n.accountId()));
+        started.put("channel", repo.channelOf(n.accountId()));
         started.put("startedAt", n.startedAt().toString());
         started.put("endAt", n.endAt().toString());
         started.put("packMs", n.packMs());
