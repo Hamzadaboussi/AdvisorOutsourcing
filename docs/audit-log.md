@@ -29,3 +29,5 @@ Patterns:
 Anomalies: group A had 500+ ai_call ERROR 502 and 429 from 18:03 to 18:17, 9 sessions with 0 advisor messages; 2 sessions ACTIVE until 22:13 (stuck); 2 auto_accept "not accepted (try 1)".
 Changed (tsc 0, vitest 44 ok, mvn exit 0): first message no longer says "i'm here", starts the reading at once; isMeta now drops leaks and limit talk ("i didn't write", "heads up", "i can't tell you", "check the ... site"); if all lines were repeats and the client wrote again, one is still sent instead of silence; persona.md: no comments about own writing, same seer with hostile clients.
 Not changed: 502/429 outage (backend, backoff added earlier in c3e2a01), wait length. Needs Hamza: the AI subscription is the bottleneck.
+
+Change pushed 23:42 UTC. Hosted run restarted 22:38 UTC with 4 chats still active (waited one 3-min check).
