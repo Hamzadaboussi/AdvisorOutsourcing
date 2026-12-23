@@ -1,6 +1,9 @@
 package com.advisor.platform.core;
 
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.util.function.Consumer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -74,6 +77,79 @@ public class AiRunner {
         }
         try {
             return run(SAFETY + "\n\n" + prompt, fast ? fastModel : model);
+        } finally {
+            slots.release();
+        }
+    }
+
+
+    /** Text carried by one line of the tool's stream-json output: a text delta, or "" for any other line. */
+    static String deltaOf(String line) {
+        if (!line.contains("text_delta")) return "";
+        try {
+            var n = new com.fasterxml.jackson.databind.ObjectMapper().readTree(line);
+            var d = n.path("event").path("delta");
+            return "text_delta".equals(d.path("type").asText()) ? d.path("text").asText("") : "";
+        } catch (IOException e) {
+            return "";
+        }
+    }
+
+    /** The final answer carried by the closing "result" line, used only if no delta arrived. */
+    static String resultOf(String line) {
+        if (!line.contains("\"result\"")) return "";
+        try {
+            var n = new com.fasterxml.jackson.databind.ObjectMapper().readTree(line);
+            return "result".equals(n.path("type").asText()) ? n.path("result").asText("") : "";
+        } catch (IOException e) {
+            return "";
+        }
+    }
+
+    /** Like complete, but hands the answer to onDelta in small pieces while Claude writes it. Returns the whole text. */
+    public String stream(String advisorId, String prompt, boolean fast, Consumer<String> onDelta) {
+        if (!enabled) throw new AiException(503, "the AI is not connected on this server");
+        if (prompt == null || prompt.isBlank()) throw new AiException(400, "empty prompt");
+        if (prompt.length() > 24_000) throw new AiException(413, "prompt too long");
+        throttle(advisorId);
+        try {
+            if (!slots.tryAcquire(5, TimeUnit.SECONDS)) throw new AiException(429, "the AI is busy, try again");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new AiException(503, "interrupted");
+        }
+        try {
+            List<String> cmd = new ArrayList<>(List.of(command.split(" ")));
+            if (command.equals("claude")) cmd.addAll(List.of("-p", "--model", fast ? fastModel : model, "--tools", "", "--no-session-persistence",
+                    "--output-format", "stream-json", "--verbose", "--include-partial-messages"));
+            Process p = new ProcessBuilder(cmd).redirectErrorStream(false).start();
+            p.getOutputStream().write((SAFETY + "\n\n" + prompt).getBytes(StandardCharsets.UTF_8));
+            p.getOutputStream().close();
+            Thread err = new Thread(() -> { try { p.getErrorStream().readAllBytes(); } catch (IOException ignored) { } });
+            err.setDaemon(true);
+            err.start();
+            Thread guard = new Thread(() -> { try { if (!p.waitFor(timeoutSeconds, TimeUnit.SECONDS)) p.destroyForcibly(); } catch (InterruptedException ignored) { } });
+            guard.setDaemon(true);
+            guard.start();
+            StringBuilder all = new StringBuilder();
+            String result = "";
+            try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = r.readLine()) != null && all.length() < 40_000) {
+                    String d = deltaOf(line);
+                    if (!d.isEmpty()) { all.append(d); onDelta.accept(d); }
+                    else if (result.isEmpty()) result = resultOf(line);
+                }
+            }
+            p.waitFor(5, TimeUnit.SECONDS);
+            if (all.length() == 0 && !result.isBlank()) { all.append(result); onDelta.accept(result); }
+            if (all.length() == 0) throw new AiException(p.isAlive() ? 504 : 502, "the AI gave no answer");
+            return all.toString().trim();
+        } catch (IOException e) {
+            throw new AiException(503, "the AI command could not start");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new AiException(503, "interrupted");
         } finally {
             slots.release();
         }

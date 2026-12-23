@@ -33,3 +33,16 @@ describe('angles, wrap-up, ideas', () => {
 });
 
 describe('support lines', () => { it('every country has an emergency line', () => { for (const c of SUPPORT) expect(c.lines.some((l) => /emergency/i.test(l.name))).toBe(true); }); });
+
+import { parsePartialHint } from './support';
+describe('partial hint while streaming', () => {
+  const full = JSON.stringify({ need: 'To know if he is serious', intent: 'outcome', risk: 'none', openQuestion: '', directions: [1, 2, 3].map((i) => ({ move: 'ask', title: 'T' + i, why: 'w', draft: 'draft {x} "q" ' + i })), avoid: 'a' });
+  it('shows cards one by one as they complete', () => {
+    expect(parsePartialHint(full.slice(0, full.indexOf('"directions"') + 5))).toBeNull();
+    const cut1 = full.indexOf('"T2"');
+    expect(parsePartialHint(full.slice(0, cut1))?.directions.map((d) => d.title)).toEqual(['T1']);
+    expect(parsePartialHint(full.slice(0, full.indexOf('"avoid"')))?.directions).toHaveLength(3);
+    expect(parsePartialHint(full)?.need).toBe('To know if he is serious');
+  });
+  it('is not confused by braces and quotes inside a draft', () => { expect(parsePartialHint(full)?.directions[0].draft).toBe('draft {x} "q" 1'); });
+});

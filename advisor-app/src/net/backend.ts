@@ -51,6 +51,33 @@ export class Backend {
     return ((await r.json()) as { text: string }).text;
   }
 
+  /** Like aiComplete, but calls onText with the answer so far while it is being written. Resolves with the whole text. */
+  async aiStream(prompt: string, onText: (soFar: string) => void, fast = false, signal?: AbortSignal): Promise<string> {
+    const r = await fetch(this.base + '/me/ai/stream', {
+      method: 'POST', signal,
+      headers: { authorization: 'Bearer ' + this.token, 'content-type': 'application/json' },
+      body: JSON.stringify({ prompt, model: fast ? 'fast' : undefined }),
+    });
+    if (!r.ok || !r.body) throw Object.assign(new Error('ai ' + r.status), { status: r.status });
+    const reader = r.body.getReader();
+    const dec = new TextDecoder();
+    let buf = '', text = '', failed = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i: number;
+      while ((i = buf.indexOf('\n\n')) >= 0) {
+        const ev = buf.slice(0, i); buf = buf.slice(i + 2);
+        if (ev.startsWith('event: error')) failed = Number(ev.split('data: ')[1]) || 502;
+        else if (ev.startsWith('data: ') && !ev.startsWith('event:')) { try { text += JSON.parse(ev.slice(6)) as string; onText(text); } catch { /* ignore a broken piece */ } }
+      }
+    }
+    if (failed && !text) throw Object.assign(new Error('ai ' + failed), { status: failed });
+    aiCountToday(1);
+    return text;
+  }
+
   stats(): Promise<Stats> { return this.rest('/me/stats'); }
   history(): Promise<HistClient[]> { return this.rest('/me/history'); }
 

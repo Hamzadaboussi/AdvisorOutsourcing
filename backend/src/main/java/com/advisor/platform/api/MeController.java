@@ -110,6 +110,29 @@ public class MeController {
     }
 
     /** The coach and the studio send their prompt here; the server runs it on Claude. */
+    @PostMapping("/ai/stream")
+    public ResponseEntity<org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody> aiStream(HttpServletRequest req, @RequestBody Map<String, String> body) {
+        Principal me = (Principal) req.getAttribute("principal");
+        if (!ai.available()) return ResponseEntity.status(503).build();
+        boolean fast = "fast".equals(body.get("model"));
+        String prompt = body.get("prompt");
+        org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody out = os -> {
+            try {
+                ai.stream(me.id(), prompt, fast, d -> {
+                    try {
+                        os.write(("data: " + new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(d) + "\n\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                        os.flush();
+                    } catch (java.io.IOException e) { throw new java.io.UncheckedIOException(e); }
+                });
+                os.write("event: done\ndata: 1\n\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            } catch (AiRunner.AiException e) {
+                os.write(("event: error\ndata: " + e.status + "\n\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            } catch (java.io.UncheckedIOException e) { /* the browser went away */ }
+            os.flush();
+        };
+        return ResponseEntity.ok().header("Content-Type", "text/event-stream; charset=utf-8").header("Cache-Control", "no-cache").header("X-Accel-Buffering", "no").body(out);
+    }
+
     @PostMapping("/ai/complete")
     public ResponseEntity<Map<String, Object>> aiComplete(HttpServletRequest req, @RequestBody Map<String, String> body) {
         Principal me = (Principal) req.getAttribute("principal");

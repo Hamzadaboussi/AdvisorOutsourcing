@@ -52,6 +52,31 @@ export function parseHint(raw: string): Hint | null {
   return { need, intent: clip(v.intent, 20), risk, openQuestion: clip(v.openQuestion, 120), directions: dirs, avoid: clip(v.avoid, 80) };
 }
 
+/** What can already be shown while the model is still writing: the need and every direction that is complete so far. */
+export function parsePartialHint(raw: string): Hint | null {
+  const at = raw.indexOf('"directions"');
+  const head = at >= 0 ? raw.slice(0, at) : raw;
+  const q = (k: string) => { const m = head.match(new RegExp('"' + k + '"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)"')); try { return m ? String(JSON.parse('"' + m[1] + '"')) : ''; } catch { return ''; } };
+  const dirs: Direction[] = [];
+  if (at >= 0) {
+    const body = raw.slice(raw.indexOf('[', at) + 1);
+    let depth = 0, start = -1, inStr = false, esc = false;
+    for (let i = 0; i < body.length && dirs.length < 3; i++) {
+      const c = body[i];
+      if (inStr) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') inStr = false; continue; }
+      if (c === '"') inStr = true;
+      else if (c === '{') { if (depth++ === 0) start = i; }
+      else if (c === '}' && --depth === 0 && start >= 0) {
+        try { const d = JSON.parse(body.slice(start, i + 1)); if (d && d.title) dirs.push({ move: clip(d.move, 40), title: clip(d.title, 48), why: clip(d.why, 120), draft: String(d.draft ?? '').replace(/[ \t]+/g, ' ').trim().slice(0, 400) }); } catch { /* not complete yet */ }
+        start = -1;
+      } else if (c === ']' && depth === 0) break;
+    }
+  }
+  if (!dirs.length) return null;
+  const risk: Risk = q('risk') === 'care' ? 'care' : q('risk') === 'check' ? 'check' : 'none';
+  return { need: clip(q('need'), 80), intent: clip(q('intent'), 20), risk, openQuestion: '', directions: dirs, avoid: '' };
+}
+
 export function anglesPrompt(o: { style: string; studio: string; name: string; file: string; turns: Turn[]; idea: string; tweak?: string; recap: Recap | null }): string {
   const tw = o.tweak ? `\nChange to make: ${o.tweak}. Apply it to all 3 angles.` : '';
   return `${o.studio.replace(/\{\{?name\}?\}/g, o.name)}\n\n${o.style}\n\nCLIENT: ${o.name}\nCLIENT CARD: ${o.file}\n${recapText(o.recap)}CHAT (latest last):\n${turnsText(o.turns, 8)}\n\nTHE ADVISOR'S IDEA: ${o.idea}${tw}\n\n`

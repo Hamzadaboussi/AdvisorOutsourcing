@@ -8,7 +8,7 @@ import { dangerOf, worse } from './danger';
 import type { Risk } from './danger';
 import { promptOf } from './prefs';
 import { turnsOf } from './provider';
-import { anglesPrompt, hintPrompt, parseAngles, parseHint, parseIdeas, parseWrap, tarotPrompt, wrapPrompt } from './support';
+import { anglesPrompt, hintPrompt, parseAngles, parseHint, parsePartialHint, parseIdeas, parseWrap, tarotPrompt, wrapPrompt } from './support';
 import type { Angle, Hint, Recap, WrapDraft } from './support';
 
 const HINT_TIMEOUT_MS = 25000; // the better model needs more time; the hint is dropped if the chat moved on
@@ -52,21 +52,27 @@ export function useHint(st: State, s: Sess, actions: Actions, file: ClientFile, 
     const now0 = cs.messages.filter((m) => m.dir !== 'sys');
     const forId = now0[now0.length - 1]?.id ?? '';
     const t0 = Date.now();
+    let first = 0;
     try {
-      const raw = await withTimeout(actions.backend.aiComplete(hintPrompt({
+      const stale = () => { const n = L.current.s.messages.filter((m) => m.dir !== 'sys'); return auto && n[n.length - 1]?.id !== forId; }; // the chat moved on while an automatic hint was being made
+      const raw = await withTimeout(actions.backend.aiStream(hintPrompt({
         style: promptOf('style', cst.instructions.style?.content), coach: promptOf('coach', cst.instructions.coach?.content),
         name: cs.clientName.split(' ')[0], file: fileText(cs.clientName, cf, ''), turns: turnsOf(cs.messages), recap: cr, ask: ask || undefined, typed: typedNow().trim() || undefined,
-      })), HINT_TIMEOUT_MS);
+      }), (soFar) => {
+        const part = parsePartialHint(soFar);
+        if (!part || stale()) return;
+        if (!first) { first = Date.now() - t0; setPick(''); }
+        setHint({ forId, h: part, ms: Date.now() - t0 }); // cards appear one by one as they are written
+      }), HINT_TIMEOUT_MS);
       const h = parseHint(raw);
-      if (!h) throw new Error('shape');
-      const now = L.current.s.messages.filter((m) => m.dir !== 'sys');
-      if (auto && now[now.length - 1]?.id !== forId) return; // the chat moved on while an automatic hint was being made
+      if (!h) { if (first) return; throw new Error('shape'); } // cards that already arrived stay
+      if (stale()) return;
       const ms = Date.now() - t0;
-      setHint({ forId, h, ms }); setPick('');
+      setHint({ forId, h, ms });
       actions.backend.aiLog({ sessionId: cs.id, kind: h.risk === 'care' ? 'CARE' : 'HINT', move: h.directions[0]?.move, outcome: 'SHOWN', latencyMs: ms });
     } catch (e) {
       console.debug('hint:', String(e));
-      if (!auto) setError('The AI did not answer in time. Press Generate to try again.');
+      if (!auto && !first) setError('The AI did not answer in time. Press Generate to try again.');
     } finally { running.current = false; setBusy(false); }
   }, [actions, typedNow]);
 
