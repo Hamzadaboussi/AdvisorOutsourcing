@@ -58,7 +58,8 @@ describe('voiceCheck', () => {
       { who: 'advisor', text: 'tell me more' }, { who: 'client', text: 'so' }, { who: 'advisor', text: 'Formal. Proper. Sentence.' },
     ]);
     expect(late).toContain('START OF THIS CHAT');
-    expect(late).toContain('- hey love ,,,');
+    expect(late).not.toContain('hey love');   // the greeting is left out so it is not copied into every message
+    expect(late).toContain('- tell me more');
   });
 });
 

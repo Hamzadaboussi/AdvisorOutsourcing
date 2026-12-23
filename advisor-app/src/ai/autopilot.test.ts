@@ -1,4 +1,4 @@
-import { realName, casual, addsNothing } from './useAutopilot';
+import { realName, casual, addsNothing, isNudge } from './useAutopilot';
 import { describe, expect, it } from 'vitest';
 import type { Msg } from '../state/types';
 import { SENSITIVE, autoPrompt, isMeta, parseReply, pickShape, unreadOf } from './useAutopilot';
@@ -106,5 +106,12 @@ describe('what an automatic reply may send', () => {
     expect(addsNothing("ohh you're back my dear ,,, i'm right here", [])).toBe(true);
     expect(addsNothing('hmm ok so 2027 leans good, i feel it ,,, steadier around spring', said)).toBe(true);
     expect(addsNothing('i feel the wedding talk would make it heavier, keep it soft this week', said)).toBe(false);
+  });
+});
+
+describe('nudges', () => {
+  it('a nudge is not a new question', () => {
+    for (const t of ['hello?? still there', 'the timer is literally running', 'ok im done waiting, not paying for silence lol']) expect(isNudge(t)).toBe(true);
+    for (const t of ['so is it the distance or is he over it', 'he texts like once a day now. used to be every night']) expect(isNudge(t)).toBe(false);
   });
 });
