@@ -19,6 +19,8 @@ export interface Sess {
   id: string;
   clientName: string;
   market?: string;
+  /** The kind of marketplace the chat runs on, for example 'mock-nebula'. Automatic reply exists only on the simulated one. */
+  channel?: string;
   state: 'ACTIVE' | 'OVER' | 'ENDED';
   startedAt: string;
   endAt: string;

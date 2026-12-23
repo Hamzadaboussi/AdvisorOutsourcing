@@ -18,6 +18,11 @@ public class SessionRepo {
     private final java.util.concurrent.ConcurrentHashMap<String, String> markets = new java.util.concurrent.ConcurrentHashMap<>();
 
     /** The marketplace a session came from, as the advisor knows it (Nebula, AstroTalk). */
+    /** The channel an account runs on, for example "mock-nebula". */
+    public String channelOf(String accountId) {
+        return jdbc.sql("SELECT channel FROM account WHERE id = ?").param(accountId).query(String.class).optional().orElse("");
+    }
+
     public String market(String accountId) {
         return markets.computeIfAbsent(accountId, (id) -> jdbc.sql("SELECT label FROM account WHERE id = ?").param(id).query(String.class).optional().orElse("Marketplace"));
     }

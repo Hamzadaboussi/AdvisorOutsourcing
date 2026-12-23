@@ -1,14 +1,14 @@
 import type { Turn } from './provider';
 
 export const STAGES = ['Opening', 'Understanding', 'Guidance', 'Closing'];
-export const QUICKS = ['Make it longer', 'Make it shorter', 'Warmer', 'More direct', 'Add a question', 'Add a hook', 'Add an emoji', 'Give me more messages'];
+export const QUICKS = ['Make it longer', 'Make it shorter', 'Warmer', 'More direct', 'Add a question', 'Add an emoji', 'Give me more messages'];
 
 export interface SecDef { id: string; title: string; kind: 'plan' | 'say' | 'list'; prompt: string }
 export const SECS: SecDef[] = [
   { id: 'plan', title: 'The plan', kind: 'plan', prompt: 'Give the advisor a vision: 3 or 4 steps to lead this conversation from now to a warm close. Each step has a short name (1 to 3 words) and one short line on what to do. Set current to the index of the step the chat is in right now.' },
-  { id: 'say', title: 'Say next', kind: 'say', prompt: "The exact next messages the advisor can send: empathy, then meaning, then a short answer to the client's last message ending with a hook that plays on curiosity or fear of missing out. 4 to 8 very short messages, 3 to 12 words each." },
-  { id: 'tarot', title: 'Tarot', kind: 'list', prompt: 'Tarot ideas for this exact moment. Suggest one fitting spread (a 3 card line, a 2 card choice, a single card) and the cards to pull, as 2 or 3 items. For each: t = card and position, d = how to read it for this client in one short line, say = the short message that reveals the card to the client. Smart and specific to their situation. Cards can be read as clear predictions when the client asks for one.' },
-  { id: 'ideas', title: 'Keep it going', kind: 'list', prompt: 'Three ideas to keep the discussion alive: a question, an observation, or a gentle open loop. Each: t = short label, d = why it works, say = a ready short message.' },
+  { id: 'say', title: 'Say next', kind: 'say', prompt: "The exact next messages the advisor can send: empathy, then meaning, then a short answer to the client's last message, ending with one open question or a small step. 3 to 6 very short messages, 3 to 12 words each." },
+  { id: 'tarot', title: 'Tarot', kind: 'list', prompt: 'Tarot ideas for this exact moment. Suggest one fitting spread (a 3 card line, a 2 card choice, a single card) and the cards to pull, as 2 or 3 items. For each: t = card and position, d = how to read it for this client in one short line, say = the short message that reveals the card to the client. Smart and specific to their situation. A card can be read as a possibility, never a promise or a date.' },
+  { id: 'ideas', title: 'Keep it going', kind: 'list', prompt: 'Three ideas to keep the discussion alive: a question, an observation, or a small step. Each: t = short label, d = why it works, say = a ready short message.' },
 ];
 
 export interface Item { t: string; d: string; say: string }
@@ -21,6 +21,9 @@ export const isQ = (t: string): boolean => /\?\s*$|^(why|what|how|should|do you|
 export function convoText(turns: Turn[], n = 14): string {
   return turns.slice(-n).map((t) => (t.who === 'client' ? 'Client: ' : 'Advisor: ') + t.text).join('\n');
 }
+
+/** What the coach reads for: where the conversation is going. It describes, it never sends anything. */
+export const COACH_READ = `You are the coach beside a human advisor who gives paid chat readings (tarot, astrology, intuitive guidance). Read the chat and the client file and give the advisor clarity on the discussion: which stage it is in, how the client feels, what they really want, what has not been answered yet, and the next good moves. Be specific to this client, never generic. The advisor leads with empathy and meaning and answers shortly. Readings are possibilities, never promises or fixed dates, and no medical, legal or financial advice. Never use fear, loneliness or missing out to keep the client talking.`;
 
 export function coachPrompt(style: string, coach: string, file: string, turns: Turn[]): string {
   const tpl = SECS.map((x) => `"${x.id}": ` + (x.kind === 'plan' ? '{"current":0,"items":[{"t":"","d":""}]}' : x.kind === 'say' ? '"messages separated by one blank line"' : '[{"t":"","d":"","say":""}]')).join(',\n');
@@ -59,6 +62,6 @@ export function studioPrompt(o: { style: string; studio: string; name: string; f
   const form = o.len === 'para' ? 'Write one warm paragraph, then stop.' : o.len === 'long' ? 'Write a longer reading in 4 to 6 short paragraphs separated by blank lines.' : 'Send 4 to 8 short messages.';
   const head = o.question
     ? 'The advisor asked you a question. Answer as a brief note to the advisor, 2 or 3 short lines, not as messages to the client.'
-    : `${o.studio.replace(/\{name\}/g, o.name)}\n${form}`;
+    : `${o.studio.replace(/\{\{name\}\}|\{name\}/g, o.name)}\n${form}`;
   return `${o.style}\n\n${head}\n\nCLIENT FILE: ${o.file}\nCHAT (latest last):\n${convoText(o.turns, 6)}\n${o.history ? 'EARLIER IN THIS STUDIO:\n' + o.history + '\n' : ''}${o.latest && !o.question ? 'LATEST DRAFT (refine it if the task asks):\n' + o.latest + '\n' : ''}TASK FROM THE ADVISOR: ${task}`;
 }

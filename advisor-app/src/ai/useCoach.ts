@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Actions } from '../actions';
 import type { Sess, State } from '../state/types';
 import { coachDelaySec, promptOf } from './prefs';
-import { SECS, STAGES, asParts, coachPrompt, isQ, parseCoach, studioPrompt } from './coach';
+import { COACH_READ, SECS, STAGES, asParts, coachPrompt, parseCoach } from './coach';
 import type { CoachState } from './coach';
 import { fileText } from './clientfile';
 import type { ClientFile } from './clientfile';
@@ -47,7 +47,7 @@ export function useCoach(st: State, s: Sess, actions: Actions, ai: AIProvider, f
     try {
       if (mode !== 'script' && Date.now() >= blockedUntil.current) {
         try {
-          const raw = await actions.backend.aiComplete(coachPrompt(promptOf('style', cst.instructions.style?.content), promptOf('coach', cst.instructions.coach?.content), fileText(cs.clientName, cf, ch), turns));
+          const raw = await actions.backend.aiComplete(coachPrompt(promptOf('style', cst.instructions.style?.content), COACH_READ, fileText(cs.clientName, cf, ch), turns));
           const parsed = parseCoach(raw, n);
           if (!parsed) throw Object.assign(new Error('shape'), { status: 502 });
           setOut(parsed); setMode('live'); setError(''); seen.current = n;
@@ -60,7 +60,7 @@ export function useCoach(st: State, s: Sess, actions: Actions, ai: AIProvider, f
         }
       }
       const left = Math.max(0, Math.round((Date.parse(cs.endAt) - Date.now() - cst.clockOffsetMs) / 1000));
-      setOut(fromScripted(await ai.coach({ clientName: cs.clientName, turns, instructions: promptOf('coach', cst.instructions.coach?.content), secondsLeft: left }), n));
+      setOut(fromScripted(await ai.coach({ clientName: cs.clientName, turns, instructions: COACH_READ, secondsLeft: left }), n));
       seen.current = n;
     } finally { running.current = false; setBusy(false); }
   }, [actions, ai, mode]);
@@ -75,42 +75,4 @@ export function useCoach(st: State, s: Sess, actions: Actions, ai: AIProvider, f
   }, [count, s.state, read]);
 
   return { out, busy, mode, error, stale: out != null && count !== seen.current, refresh: () => void read(), count };
-}
-
-export interface StTurn { id: number; role: 'you' | 'ai'; kind?: 'draft' | 'note'; text: string; think?: boolean; v?: number; fresh?: boolean }
-
-export function useStudio(st: State, s: Sess, actions: Actions, ai: AIProvider, file: ClientFile, hint: string, coach: CoachState | null) {
-  const [turns, setTurns] = useState<StTurn[]>([]);
-  const [busy, setBusy] = useState(false);
-  const [len, setLen] = useState<'msg' | 'para' | 'long'>('msg');
-  const seq = useRef(0);
-  const latest = [...turns].reverse().find((t) => t.role === 'ai' && t.kind === 'draft' && !t.think);
-
-  const ask = useCallback(async (raw: string) => {
-    const task = raw.trim();
-    if (!task || busy) return;
-    const q = isQ(task) && !/^polish:/i.test(task);
-    const id = ++seq.current;
-    const draftNo = turns.filter((t) => t.role === 'ai' && t.kind === 'draft').length + 1;
-    const history = turns.slice(-8).filter((t) => !t.think).map((t) => (t.role === 'you' ? 'Advisor asked: ' : t.kind === 'note' ? 'You advised: ' : 'You wrote: ') + t.text).join('\n');
-    setTurns((p) => [...p, { id: id * 2 - 1, role: 'you', text: task.replace(/^polish:\s*/i, 'Polish my draft: ') }, { id: id * 2, role: 'ai', kind: q ? 'note' : 'draft', text: '', think: true, v: draftNo }]);
-    setBusy(true);
-    const tt = turnsOf(s.messages);
-    let text = '';
-    try {
-      try {
-        text = (await actions.backend.aiComplete(studioPrompt({ style: promptOf('style', st.instructions.style?.content), studio: promptOf('studio', st.instructions.studio?.content), name: s.clientName.split(' ')[0], file: fileText(s.clientName, file, hint), turns: tt, history, latest: latest?.text ?? '', task, question: q, len }))).trim();
-        if (!q) text = asParts(text);
-      } catch { text = ''; }
-      if (!text) {
-        if (q) text = `Here is how I read it. ${coach?.short ?? 'Answer what they asked, then open one question.'} Want me to draft that?`;
-        else text = asParts((await ai.studio({ clientName: s.clientName, turns: tt, idea: task.replace(/^polish:\s*/i, ''), instructions: promptOf('studio', st.instructions.studio?.content) })).join('\n'));
-      }
-    } finally {
-      setTurns((p) => p.map((t) => (t.id === id * 2 ? { ...t, text, think: false, fresh: true } : t)));
-      setBusy(false);
-    }
-  }, [actions, ai, busy, coach, file, hint, latest, len, s, st, turns]);
-
-  return { turns, busy, len, setLen, ask, latest, hasSecs: SECS.length };
 }

@@ -60,6 +60,7 @@ public class MeController {
                 m.put("sessionId", s.id());
                 m.put("clientName", s.clientName());
                 m.put("market", sessions.market(s.accountId()));
+                m.put("channel", sessions.channelOf(s.accountId()));
                 m.put("state", s.state());
                 m.put("startedAt", String.valueOf(s.startedAt()));
                 m.put("endAt", String.valueOf(s.endAt()));
@@ -109,9 +110,39 @@ public class MeController {
     }
 
     /** The coach and the studio send their prompt here; the server runs it on Claude. */
+    @PostMapping("/ai/stream")
+    public ResponseEntity<org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody> aiStream(HttpServletRequest req, @RequestBody Map<String, String> body) {
+        Principal me = (Principal) req.getAttribute("principal");
+        if (!ai.available()) return ResponseEntity.status(503).build();
+        boolean fast = "fast".equals(body.get("model"));
+        String prompt = body.get("prompt");
+        org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody out = os -> {
+            try {
+                ai.stream(me.id(), prompt, fast, d -> {
+                    try {
+                        os.write(("data: " + new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(d) + "\n\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                        os.flush();
+                    } catch (java.io.IOException e) { throw new java.io.UncheckedIOException(e); }
+                });
+                os.write("event: done\ndata: 1\n\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            } catch (AiRunner.AiException e) {
+                os.write(("event: error\ndata: " + e.status + "\n\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            } catch (java.io.UncheckedIOException e) { /* the browser went away */ }
+            os.flush();
+        };
+        return ResponseEntity.ok().header("Content-Type", "text/event-stream; charset=utf-8").header("Cache-Control", "no-cache").header("X-Accel-Buffering", "no").body(out);
+    }
+
     @PostMapping("/ai/complete")
     public ResponseEntity<Map<String, Object>> aiComplete(HttpServletRequest req, @RequestBody Map<String, String> body) {
         Principal me = (Principal) req.getAttribute("principal");
+        if ("auto".equals(body.get("purpose"))) { // the automatic reply may only run for a session on the simulated marketplace
+            var sess = body.get("sessionId") == null ? java.util.Optional.<Sess>empty() : sessions.get(body.get("sessionId"));
+            if (sess.isEmpty() || !me.id().equals(sess.get().advisorId())
+                    || !MessageService.AUTO_CHANNEL.equals(sessions.channelOf(sess.get().accountId()))) {
+                return ResponseEntity.status(403).body(Map.of("error", "Automatic replies are only allowed on the simulated marketplace."));
+            }
+        }
         try {
             return ResponseEntity.ok(Map.of("text", ai.complete(me.id(), body.get("prompt"), "fast".equals(body.get("model")))));
         } catch (AiRunner.AiException e) {

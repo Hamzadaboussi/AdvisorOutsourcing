@@ -1,3 +1,4 @@
+import { realName, casual, addsNothing, isNudge } from './useAutopilot';
 import { describe, expect, it } from 'vitest';
 import type { Msg } from '../state/types';
 import { SENSITIVE, autoPrompt, isMeta, parseReply, pickShape, unreadOf } from './useAutopilot';
@@ -25,8 +26,8 @@ describe('automatic reply prompt', () => {
     expect(autoPrompt({ ...base, merged: true })).toContain('already answering');
     expect(autoPrompt({ ...base, unread: [], proactive: true })).toContain('new direction');
   });
-  it('recognises serious messages so the AI stops', () => {
-    expect(SENSITIVE.test('honestly i want to die')).toBe(true);
+  it('never stops for what the client writes, the advisor decides', () => {
+    expect(SENSITIVE.test('honestly i want to die')).toBe(false);
     expect(SENSITIVE.test('i feel lost about my job')).toBe(false);
   });
 });
@@ -91,5 +92,26 @@ describe('a client who writes a lot gets a paragraph, not a stream', () => {
     let para = 0;
     for (let i = 0; i < 1000; i++) if (pickShape(['a', 'b', 'c', 'd'], [], () => (i + 0.5) / 1000).kind === 'para') para++;
     expect(para).toBeGreaterThan(450);
+  });
+});
+
+describe('what an automatic reply may send', () => {
+  it('does not greet a placeholder as a name', () => { expect(realName('Client')).toBe(''); expect(realName('Malik')).toBe('Malik'); });
+  it('types casually', () => {
+    expect(casual('Three years is a long stretch.')).toBe('three years is a long stretch');
+    expect(casual("I'm here for you.")).toBe("I'm here for you");
+  });
+  it('drops a filler and a near copy, keeps something new', () => {
+    const said = ['2027 leans good for you two, i feel it ,,, things get steadier around spring'];
+    expect(addsNothing("ohh you're back my dear ,,, i'm right here", [])).toBe(true);
+    expect(addsNothing('hmm ok so 2027 leans good, i feel it ,,, steadier around spring', said)).toBe(true);
+    expect(addsNothing('i feel the wedding talk would make it heavier, keep it soft this week', said)).toBe(false);
+  });
+});
+
+describe('nudges', () => {
+  it('a nudge is not a new question', () => {
+    for (const t of ['hello?? still there', 'the timer is literally running', 'ok im done waiting, not paying for silence lol']) expect(isNudge(t)).toBe(true);
+    for (const t of ['so is it the distance or is he over it', 'he texts like once a day now. used to be every night']) expect(isNudge(t)).toBe(false);
   });
 });

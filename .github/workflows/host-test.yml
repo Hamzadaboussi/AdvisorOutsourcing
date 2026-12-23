@@ -44,17 +44,22 @@ jobs:
         run: |
           # whatever you typed as MCP_SECRET (spaces, symbols) is turned into a clean, stable URL token
           if [ -n "$MCP_SECRET_IN" ]; then T=$(printf '%s' "$MCP_SECRET_IN" | sha256sum | cut -c1-32); else T=$(openssl rand -hex 16); fi
+          echo "::add-mask::$T"   # the logs of a public repo are public: hide what is derived from a secret
           echo "MCP_SECRET=$T" >> "$GITHUB_ENV"
           # a permanent database: secret DATABASE_URL = the postgresql://user:password@host/dbname?sslmode=require string your host gives you.
           # Without it the platform uses a memory database that is lost when the run ends.
           if [ -n "$DATABASE_URL_IN" ]; then
-            python3 - <<'PY' >> "$GITHUB_ENV"
+            python3 - <<'PY'
           import os, urllib.parse as u
           p = u.urlparse(os.environ["DATABASE_URL_IN"].strip())
           q = ("?" + p.query) if p.query else "?sslmode=require"
-          print(f"DB_URL=jdbc:postgresql://{p.hostname}:{p.port or 5432}{p.path}{q}")
-          print(f"DB_USER={u.unquote(p.username or '')}")
-          print(f"DB_PASSWORD={u.unquote(p.password or '')}")
+          pw = u.unquote(p.password or '')
+          for v in (pw, u.quote(pw), p.password or '', p.hostname or ''):
+              if v: print("::add-mask::" + v)   # hidden in the public logs before anything is printed
+          with open(os.environ["GITHUB_ENV"], "a") as f:
+              f.write(f"DB_URL=jdbc:postgresql://{p.hostname}:{p.port or 5432}{p.path}{q}\n")
+              f.write(f"DB_USER={u.unquote(p.username or '')}\n")
+              f.write(f"DB_PASSWORD={pw}\n")
           PY
             echo "::notice::Using the permanent database from the DATABASE_URL secret"
           else
@@ -95,7 +100,7 @@ jobs:
             echo "- Advisor app: $BASE/  (sign in: tok-amira / tok-karim / tok-sana)"
             echo "- Mock Nebula panel: $BASE/mock/"
             echo "- Nebula chat page (what the backend reads): $BASE/mock/nebula"
-            echo "- AI connector URL (claude.ai > Settings > Connectors > Add custom connector): $BASE/mcp/$MCP_SECRET"
+            echo "- AI connector: not listed here because this file is public. The URL is $BASE/mcp/ plus the first 32 characters of the SHA-256 of your MCP_SECRET."
             echo "- Clients: $([ -n "$BRAIN" ] && echo "played by Claude (subscription)" || echo "scripted"); auto-creation: ${AUTO_SPAWN:-off}"
           } | tee -a "$GITHUB_STEP_SUMMARY" links.md
           T=$(mktemp -d); cp links.md "$T/LINKS.md"

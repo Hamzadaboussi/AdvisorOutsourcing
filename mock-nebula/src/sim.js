@@ -12,7 +12,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  * Everything that can go wrong on a real site can be switched on from `chaos`.
  */
 export class Marketplace extends EventEmitter {
-  constructor({ speed = 1, packMs = 300_000, clientWpm = 28 } = {}) {
+  constructor({ speed = 1, packMs = 600_000, clientWpm = 28 } = {}) {
     super();
     this.speed = speed;
     this.packMs = packMs;

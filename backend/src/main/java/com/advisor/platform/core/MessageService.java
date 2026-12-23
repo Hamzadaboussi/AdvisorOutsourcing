@@ -126,8 +126,20 @@ public class MessageService {
     // -------------------------------------------------------------- outgoing
 
     public Map<String, Object> send(String advisorId, String sessionId, String text, String clientMsgId) {
+        return send(advisorId, sessionId, text, clientMsgId, "HUMAN");
+    }
+
+    /** Where automatic replies are allowed: only on the simulated marketplace. Real clients only ever get what a person sent. */
+    public static final String AUTO_CHANNEL = "mock-nebula";
+
+    /** source is HUMAN (a person pressed Send) or AUTO (the automatic reply). AUTO is refused unless the account is the mock one. */
+    public Map<String, Object> send(String advisorId, String sessionId, String text, String clientMsgId, String source) {
         Sess s = sessions.get(sessionId).orElseThrow(() -> new CommandException("NOT_FOUND", "Unknown session."));
         if (!advisorId.equals(s.advisorId())) throw new CommandException("NOT_OWNER", "This is not your session.");
+        boolean auto = "AUTO".equals(source);
+        if (auto && !AUTO_CHANNEL.equals(sessions.channelOf(s.accountId()))) {
+            throw new CommandException("AUTO_NOT_ALLOWED", "Automatic replies are only allowed on the simulated marketplace.");
+        }
         if (clientMsgId == null || clientMsgId.isBlank()) throw new CommandException("BAD_REQUEST", "clientMsgId is required.");
 
         var dup = jdbc.sql("SELECT id, status FROM message WHERE session_id = ? AND client_msg_id = ?")
@@ -143,8 +155,8 @@ public class MessageService {
 
         String id = "m-" + UUID.randomUUID().toString().substring(0, 8);
         try {
-            jdbc.sql("INSERT INTO message (id, session_id, direction, body, status, client_msg_id, ts) VALUES (?,?,?,?,?,?,?)")
-                    .params(id, sessionId, "out", text, "QUEUED", clientMsgId, Timestamp.from(clock.instant())).update();
+            jdbc.sql("INSERT INTO message (id, session_id, direction, body, status, client_msg_id, ts, origin) VALUES (?,?,?,?,?,?,?,?)")
+                    .params(id, sessionId, "out", text, "QUEUED", clientMsgId, Timestamp.from(clock.instant()), auto ? "AUTO" : "HUMAN").update();
         } catch (DuplicateKeyException e) {
             throw new CommandException("DUPLICATE", "Already received.");
         }
@@ -198,6 +210,11 @@ public class MessageService {
                 if (adapters.health(accountId) != AdapterHealth.LIVE) break;
                 Sess s = sessions.get(row[1]).orElse(null);
                 if (s == null) continue;
+                if (!"ACTIVE".equals(s.state())) {
+                    // the chat is over: this can never be delivered, and must not block the ones behind it
+                    markFailed(s, row[0], row[2], "the chat ended before this was sent");
+                    continue;
+                }
                 try {
                     adapters.adapter(accountId).sendMessage(s.externalId(), row[0], row[2]);
                     markSent(s, row[0], row[2]);

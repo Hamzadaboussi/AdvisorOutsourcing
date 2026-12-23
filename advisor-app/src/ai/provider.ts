@@ -1,6 +1,17 @@
 import type { Msg } from '../state/types';
 
 export interface Turn { who: 'client' | 'advisor'; text: string }
+
+/**
+ * A short reminder placed right after the chat, where the model reads last. In a long chat the live conversation
+ * outweighs the persona at the top of the prompt, so the voice drifts; this keeps pulling it back. When the chat is
+ * already a few turns old, the advisor's first lines are repeated as the fixed example of how this advisor writes.
+ */
+export function voiceCheck(turns: Turn[]): string {
+  const first = turns.filter((t) => t.who === 'advisor').slice(1, 4).map((t) => '- ' + t.text.replace(/\s+/g, ' ').trim().replace(/^(hey|hi+|hello|hiii+)\s+[\w'’-]+\s*,+\s*/i, ''));
+  const anchor = turns.length >= 5 && first.length ? `\nHOW YOU WROTE AT THE START OF THIS CHAT (this is your voice: the casual tone and spelling, not these exact openings or phrases, never start a message the same way twice):\n${first.join('\n')}\n` : '';
+  return `${anchor}\nVOICE CHECK before you write: same person, same voice as the PERSONA above, however long the chat or heavy the topic. Short casual messages, light imperfect punctuation, no formal full sentences, no counsellor tone, no safety lecture. Answer what they asked, clearly.`;
+}
 export interface CoachInput { clientName: string; turns: Turn[]; instructions: string; secondsLeft: number }
 export interface TarotPick { card: string; line: string }
 export interface CoachOutput {

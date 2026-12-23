@@ -15,13 +15,14 @@ export class Actions {
 
   now() { return Date.now() + this.store.getState().clockOffsetMs; }
 
-  async send(sessionId: string, text: string): Promise<void> {
+  /** source is AUTO only for the automatic reply; the server refuses it on a real marketplace. */
+  async send(sessionId: string, text: string, source: 'HUMAN' | 'AUTO' = 'HUMAN'): Promise<void> {
     const clientMsgId = newId();
     this.store.dispatch({ type: 'optimistic', sessionId, msg: { id: 'local-' + clientMsgId, dir: 'out', text, ts: new Date(this.now()).toISOString(), pending: true, clientMsgId } });
     // the same clientMsgId is reused on every retry, so a repeat can never reach the client twice
     for (let attempt = 0; attempt < 6; attempt++) {
       try {
-        const a = await this.backend.cmd({ cmd: 'send_message', sessionId, text, clientMsgId });
+        const a = await this.backend.cmd({ cmd: 'send_message', sessionId, text, clientMsgId, source });
         this.store.dispatch({ type: 'acked', sessionId, clientMsgId, ok: a.ok, data: a.data, error: a.error, message: a.message });
         return;
       } catch {

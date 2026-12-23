@@ -36,6 +36,6 @@ class AiRunnerTest {
     void refusesEmptyAndHugePrompts() {
         AiRunner ai = new AiRunner(true, fake, "sonnet", "haiku", 10, 5, 2);
         assertThatThrownBy(() -> ai.complete("a", " ")).extracting("status").isEqualTo(400);
-        assertThatThrownBy(() -> ai.complete("a", "x".repeat(30_000))).extracting("status").isEqualTo(413);
+        assertThatThrownBy(() -> ai.complete("a", "x".repeat(AiRunner.MAX_PROMPT + 1))).extracting("status").isEqualTo(413);
     }
 }

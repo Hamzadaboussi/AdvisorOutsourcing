@@ -24,7 +24,7 @@ export function RequestAlert({ st, actions, store }: { st: State; actions: Actio
   const off = st.link !== 'live';
   return (
     <div className="alertbg" role="alertdialog" aria-modal="true" aria-label="New client request">
-      <div className="acard" style={{ ['--cc' as string]: colOf(offer.clientName) }}>
+      <div className="ocard" style={{ ['--cc' as string]: colOf(offer.clientName) }}>
         <div className="top"><span>New paid session</span>{st.offers.length > 1 && <span className="more">+{st.offers.length - 1} more waiting</span>}</div>
         <div className="bigring" style={{ ['--p' as string]: Math.min(100, (left / 45000) * 100) }}><Av name={offer.clientName} size={96} mk={offer.market} /></div>
         <h2>{offer.clientName}</h2>

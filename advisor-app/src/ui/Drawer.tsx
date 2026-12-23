@@ -1,38 +1,42 @@
-import { useEffect, useRef, useState } from 'react';
-import { QUICKS, SECS, STAGES } from '../ai/coach';
+import { useState } from 'react';
+import { SECS, STAGES } from '../ai/coach';
+import type { useCoach } from '../ai/useCoach';
 import { ageOf, signOf } from '../ai/clientfile';
 import type { ClientFile } from '../ai/clientfile';
-import type { useCoach, useStudio } from '../ai/useAssist';
 import type { Sess } from '../state/types';
-import { Av, SENDI } from './avatar';
+import { Av } from './avatar';
 
-export type Tab = 'file' | 'coach' | 'studio';
 type Coach = ReturnType<typeof useCoach>;
-type Studio = ReturnType<typeof useStudio>;
 
-export function Drawer({ s, advisorId, tab, setTab, coach, studio, file, setFile, draft, setDraft, runLines, mode, onClose }: {
-  s: Sess; advisorId: string; tab: Tab; setTab: (t: Tab) => void; coach: Coach; studio: Studio; file: ClientFile; setFile: (f: ClientFile) => void;
-  draft: string; setDraft: (v: string) => void; runLines: (l: string[]) => Promise<void>; mode: string; onClose: () => void;
+/** The client card, opened beside the chat. (The coach and the studio are gone: the hint and "Help me say it" live above the reply box.) */
+export function Drawer({ s, advisorId, file, setFile, onClose, notes, coach, setDraft, tab, setTab }: {
+  coach: Coach; setDraft: (v: string) => void; tab: 'coach' | 'file'; setTab: (t: 'coach' | 'file') => void;
+  s: Sess; advisorId: string; file: ClientFile; setFile: (f: ClientFile) => void; onClose: () => void; notes?: { consent: boolean; setConsent: (v: boolean) => void; forget: () => void };
 }) {
-  const tabs: [Tab, string][] = [['file', 'Client file'], ['coach', 'Coach'], ['studio', 'AI studio']];
   return (
-    <aside className="drawer" aria-label={`Panel for ${s.clientName}`}>
+    <aside className="drawer" aria-label={`Client card for ${s.clientName}`}>
       <header>
         <Av name={s.clientName} size={34} mk={s.market} />
-        <div><strong>{s.clientName}</strong><span className="small muted">Only you see this panel · {mode === 'live' ? 'AI live with Claude' : mode === 'script' ? 'AI: scripted fallback' : 'AI connecting…'}</span></div>
+        <div><strong>{s.clientName}</strong><span className="small muted">Client card · only you see this</span></div>
         <button className="x" onClick={onClose} aria-label="Close panel">×</button>
       </header>
-      <nav className="dtabs">{tabs.map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</nav>
+      <nav className="dtabs">{([['coach', 'Coach'], ['file', 'Client file']] as const).map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</nav>
+      {tab === 'coach' && <CoachTab s={s} coach={coach} setDraft={setDraft} />}
       {tab === 'file' && <FileTab s={s} advisorId={advisorId} file={file} setFile={setFile} />}
-      {tab === 'coach' && <CoachTab s={s} coach={coach} setDraft={setDraft} runLines={runLines} setTab={setTab} />}
-      {tab === 'studio' && <StudioTab s={s} studio={studio} draft={draft} setDraft={setDraft} runLines={runLines} />}
+      {tab === 'file' && notes && (
+        <section className="notesbox">
+          <label className="chk"><input type="checkbox" checked={notes.consent} onChange={(e) => notes.setConsent(e.target.checked)} /> {s.clientName.split(' ')[0]} agreed to notes</label>
+          <p className="small muted">Notes, what you told them and reminders are only kept after they agree. Their messages are only sent to an AI provider for this chat.</p>
+          <button className="btn" onClick={() => { if (confirm('Delete every note, fact, reminder and record of advice kept about this client?')) notes.forget(); }}>Delete everything kept about {s.clientName.split(' ')[0]}</button>
+        </section>
+      )}
     </aside>
   );
 }
 
 const parts = (t: string) => t.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
 
-function CoachTab({ s, coach, setDraft, runLines, setTab }: { s: Sess; coach: Coach; setDraft: (v: string) => void; runLines: (l: string[]) => Promise<void>; setTab: (t: Tab) => void }) {
+function CoachTab({ s, coach, setDraft }: { s: Sess; coach: Coach; setDraft: (v: string) => void }) {
   const o = coach.out;
   const closed = s.state !== 'ACTIVE';
   return (
@@ -52,8 +56,6 @@ function CoachTab({ s, coach, setDraft, runLines, setTab }: { s: Sess; coach: Co
                 <div className="draftprev">{parts(d?.text ?? '').map((t, i) => <p key={i}>{t}</p>)}{!d?.text && <p className="small muted">{coach.busy ? 'Reading the chat…' : 'Nothing yet.'}</p>}</div>
                 <div className="tn">
                   <button className="btn ai" disabled={!d?.text || closed} onClick={() => setDraft(d?.text ?? '')}>Put it in my reply</button>
-                  {parts(d?.text ?? '').length > 1 && <button className="btn" disabled={closed} onClick={() => void runLines(parts(d?.text ?? ''))}>Send as {parts(d?.text ?? '').length} messages</button>}
-                  <button className="btn" onClick={() => setTab('studio')}>Refine</button>
                 </div>
               </>
             ) : !d?.items?.length ? (
@@ -75,63 +77,6 @@ function CoachTab({ s, coach, setDraft, runLines, setTab }: { s: Sess; coach: Co
   );
 }
 
-function Reveal({ text, animate, onTick }: { text: string; animate: boolean; onTick: () => void }) {
-  const tok = text.split(/(\s+)/);
-  const [shown, setShown] = useState(animate ? 0 : tok.length);
-  useEffect(() => {
-    if (!animate) return;
-    const iv = setInterval(() => setShown((n) => { if (n + 4 >= tok.length) { clearInterval(iv); return tok.length; } return n + 4; }), 32);
-    return () => clearInterval(iv);
-  }, [animate, tok.length]);
-  useEffect(onTick, [shown]); // eslint-disable-line react-hooks/exhaustive-deps
-  const ps = tok.slice(0, shown).join('').split('\n\n');
-  return <>{ps.map((p, i) => <p key={i}>{p}{shown < tok.length && i === ps.length - 1 && <span className="caret" />}</p>)}</>;
-}
-
-function StudioTab({ s, studio, draft, setDraft, runLines }: { s: Sess; studio: Studio; draft: string; setDraft: (v: string) => void; runLines: (l: string[]) => Promise<void> }) {
-  const [q, setQ] = useState('');
-  const th = useRef<HTMLDivElement>(null);
-  const closed = s.state !== 'ACTIVE';
-  const down = () => { if (th.current) th.current.scrollTop = th.current.scrollHeight; };
-  const send = () => { const v = q.trim(); if (v) { setQ(''); void studio.ask(v); } };
-  const seg: ['msg' | 'para' | 'long', string][] = [['msg', 'Message'], ['para', 'Paragraph'], ['long', 'Reading']];
-  const real = s.messages.filter((m) => m.dir !== 'sys').length;
-  return (
-    <div className="stud tabpane">
-      <div className="sctx"><span>Reads: last {Math.min(6, real)} messages</span><span>Client file</span></div>
-      <div className="dscroll sthread" ref={th}>
-        {!studio.turns.length ? <div className="sempty"><b>Ask as many times as you like.</b><span>Describe what you want to say, or ask what to do. Each answer builds on the last. You choose what goes into your reply.</span></div> :
-          studio.turns.map((t) => t.role === 'you' ? <div className="sq" key={t.id}>{t.text}</div> : t.think ? (
-            <div className="sa think" key={t.id} aria-live="polite"><div className="dots" aria-hidden="true"><span /><span /><span /></div><span className="small muted">Reading the chat and the client file…</span></div>
-          ) : (
-            <div className="sa" key={t.id}>
-              <div className="lab2"><b>{t.kind === 'note' ? 'Advice' : `Draft ${t.v}`}</b></div>
-              <div className="sbody"><Reveal text={t.text} animate={!!t.fresh} onTick={down} /></div>
-              <div className="tn">
-                {t.kind === 'note' ? <button className="btn ai" disabled={studio.busy} onClick={() => void studio.ask('Draft the next move')}>Draft that</button> : (
-                  <>
-                    <button className="btn ai" disabled={closed} onClick={() => setDraft(t.text)}>Use in reply</button>
-                    <button className="btn" disabled={closed} onClick={() => setDraft(draft.trim() ? draft.trim() + '\n\n' + t.text : t.text)}>Add to reply</button>
-                    {parts(t.text).length > 1 && <button className="btn" disabled={closed} onClick={() => void runLines(parts(t.text))}>Send as {parts(t.text).length} messages</button>}
-                  </>
-                )}
-              </div>
-            </div>
-          ))}
-      </div>
-      <div className="sbar">
-        <div className="seg" role="group" aria-label="Length">{seg.map(([k, l]) => <button key={k} className={studio.len === k ? 'on' : ''} onClick={() => studio.setLen(k)}>{l}</button>)}</div>
-        <div className="sbr">{draft.trim() && <button className="btn ai" disabled={studio.busy} onClick={() => void studio.ask('Polish: ' + draft.trim().slice(0, 600))}>Polish what I typed</button>}</div>
-        <div className="qr">{QUICKS.map((x) => <button key={x} className="btn" disabled={studio.busy || (!studio.latest && x !== 'Give me more messages')} onClick={() => void studio.ask(x)}>{x}</button>)}</div>
-        <div className="sin">
-          <textarea rows={1} value={q} placeholder={studio.turns.length ? 'Change it, or ask for more' : 'e.g. tell him to ask for more days'} onChange={(e) => setQ(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} />
-          <button className="sendb ai" aria-label="Send to the AI" disabled={studio.busy || !q.trim()} onClick={send}>{SENDI}</button>
-        </div>
-      </div>
-    </div>
-  );
-}
 
 const RELS = ['Cousin', 'Sister', 'Brother', 'Mother', 'Father', 'Partner', 'Ex-partner', 'Friend', 'Child', 'Colleague'];
 
