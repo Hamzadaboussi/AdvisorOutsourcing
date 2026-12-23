@@ -46,6 +46,21 @@ public class AdapterBridge {
             a.start(sinkFor(a.accountId()));
             log.info("adapter {} started for account {}", a.channel(), a.accountId());
         }
+        // A failed send marks the channel RECOVERING here while the adapter still believes it is LIVE, so it never
+        // reports a change. This keeps both in step: whenever they differ, the adapter's own view wins and, on LIVE,
+        // the held messages go out.
+        scheduler.scheduleWithFixedDelay(this::heal, 2, 2, TimeUnit.SECONDS);
+    }
+
+    void heal() {
+        try {
+            for (ChannelAdapter a : registry.all()) {
+                AdapterHealth own = a.health();
+                if (registry.health(a.accountId()) != own) onChannelState(a.accountId(), own);
+            }
+        } catch (RuntimeException e) {
+            log.warn("channel check failed: {}", e.toString());
+        }
     }
 
     public AdapterSink sinkFor(String accountId) {

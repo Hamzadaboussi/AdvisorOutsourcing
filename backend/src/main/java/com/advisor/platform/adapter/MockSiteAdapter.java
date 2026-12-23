@@ -108,7 +108,7 @@ public class MockSiteAdapter implements ChannelAdapter {
         pending.put(messageId, done);
         try {
             send("send", ext, text, null, messageId);
-            done.get(3, TimeUnit.SECONDS);
+            done.get(8, TimeUnit.SECONDS);
         } catch (IllegalStateException e) {
             throw e;
         } catch (java.util.concurrent.ExecutionException e) {

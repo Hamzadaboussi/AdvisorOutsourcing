@@ -178,6 +178,26 @@ class PlatformFlowTest {
     }
 
     @Test
+    void aSingleFailedSendDoesNotLeaveTheChannelStuckHeld() throws Exception {
+        WsClient a = online("tok-amira");
+        String ext = ext();
+        String sid = offerTo(a, ext);
+        a.cmd("{\"cmd\":\"claim\",\"sessionId\":\"" + sid + "\"}");
+
+        // the site is up but does not confirm one send (a slow moment): the adapter itself never reports a change
+        channel.failSends = true;
+        assertThat(a.cmd("{\"cmd\":\"send_message\",\"sessionId\":\"" + sid + "\",\"clientMsgId\":\"s1\",\"text\":\"hi\"}")
+                .path("data").path("status").asText()).isEqualTo("QUEUED");
+        channel.failSends = false;
+        assertThat(a.cmd("{\"cmd\":\"send_message\",\"sessionId\":\"" + sid + "\",\"clientMsgId\":\"s2\",\"text\":\"still there\"}")
+                .path("data").path("status").asText()).isEqualTo("QUEUED"); // keeps its place behind the first
+
+        Wait.until("both sent in order without any channel report", 6000, () -> channel.sent.stream().filter(x -> x.startsWith(ext)).count() == 2);
+        assertThat(channel.sent.stream().filter(x -> x.startsWith(ext)).toList()).containsExactly(ext + ":hi", ext + ":still there");
+        a.close();
+    }
+
+    @Test
     void aSessionIsClosedWhenTheChannelStaysDown() throws Exception {
         WsClient a = online("tok-karim");
         String sid = offerTo(a, ext());
