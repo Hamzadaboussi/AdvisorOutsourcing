@@ -69,7 +69,7 @@ export function autoPrompt(o: { style: string; studio: string; name: string; fil
   const dir = o.steers.length ? `LIVE DIRECTION FROM THE ADVISOR (follow it now, it comes first):\n${o.steers.map((x) => '- ' + x).join('\n')}\n\n` : '';
   const unread = o.unread.length ? `WHAT ${nameU} WROTE SINCE YOUR LAST MESSAGE (${o.unread.length} message${o.unread.length > 1 ? 's' : ''}; take all of it into one natural answer, not point by point, and do not ignore a question):\n${o.unread.map((x) => '- ' + x).join('\n')}\n\n` : '';
   const task = o.first
-    ? `This is your very first message in this chat. Greet ${nm ? o.name + ' warmly by first name' : 'them warmly without any name'} and say you are here, in one short line. If they already wrote something, answer it in the same line.`
+    ? `This is your very first message in this chat. Greet ${nm ? o.name + ' by first name' : 'them'} in two or three words, then in the same message start the reading on what they wrote (name the card, number or moon and what it shows). Never say you are here, never say you will look at it together. If they wrote nothing yet, ask the one thing you need to see.`
     : o.proactive && !o.unread.length
     ? 'The advisor just gave you a new direction. Send your next message(s) to the client following it, even if the client has not written since.'
     : o.merged
@@ -114,9 +114,10 @@ export function parseReply(text: string, sh: Shape): string[] {
 export function isMeta(lines: string[], name: string): boolean {
   const first = name.split(' ')[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const refuse = /^\s*(i won'?t|i will not|i can'?t|i cannot|i'm not able|i am not able|i'm unable|i am unable|sorry,? (but )?i|as an ai|as the advisor|here'?s (a|the|your) )/i;
+  const leak = /\b(i (didn'?t|did not|wouldn'?t|haven'?t) write|i wrote (these|this|that)|heads up|before the draft|here'?s what i'?d send|presented as real|paying client|nobody can know|nothing supports|i shouldn'?t have said|i can'?t tell you|i won'?t apologi[sz]e|check (the|your) [a-z ]*(site|website|board|calendar)|the real date is)\b/i;
   const about = /\b(the client|the advisor|this prompt|the instructions?|the direction|system prompt|per-minute|fear of missing out)\b/i;
   const third = new RegExp(`\\b${first}\\s+(has|had|is|was|said|says|feels|wants|needs|told|seems)\\b`, 'i');
-  return lines.some((l) => refuse.test(l) || about.test(l) || third.test(l));
+  return lines.some((l) => refuse.test(l) || leak.test(l) || about.test(l) || third.test(l));
 }
 
 const readMs = (words: number): number => Math.min(3000, Math.max(700, 500 + words * 90 + Math.random() * 700));
@@ -220,7 +221,10 @@ export function useAutopilot(st: State, s: Sess, actions: Actions, file: ClientF
         if (!first) {
           const said = cs.messages.filter((m) => m.dir === 'out').slice(-4).map((m) => m.text);
           const before = lines.length;
+          const all = lines;
           lines = lines.filter((l, i) => !addsNothing(l, [...said, ...lines.slice(0, i)]));
+          // the client asked again and everything left was a repeat: answering again beats a silence ("hello??"); only a filler is dropped for good
+          if (!lines.length && unread.length) { const again = all.find((l) => !(l.split(/\s+/).length < 20 && FILLER.test(l))); if (again) lines = [again]; }
           if (lines.length < before) log('reply_filtered', `${before - lines.length} of ${before} lines dropped as filler or repeat`, 'INFO');
         }
         if (lastIn) answered.current = lastIn.id;

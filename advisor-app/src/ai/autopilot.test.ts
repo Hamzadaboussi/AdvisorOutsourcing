@@ -77,6 +77,9 @@ describe('replies that must never reach the client', () => {
     expect(isMeta(["I won't write the hook version. It's meant to keep someone worried."], 'Omar')).toBe(true);
     expect(isMeta(['Omar has said the charges are eating his credit.'], 'Omar')).toBe(true);
     expect(isMeta(['The client seems upset'], 'Omar')).toBe(true);
+    expect(isMeta(["I didn't write the new-moon timing or the certainty."], 'Omar')).toBe(true);
+    expect(isMeta(['heads up before the draft: I wrote these messages to be honest'], 'Omar')).toBe(true);
+    expect(isMeta(['no, i won\'t apologise for that. the results come in january'], 'Omar')).toBe(true);
   });
   it('lets normal speech to the client through', () => {
     expect(isMeta(['I hear you, Omar. Rent stress is heavy.', 'What worries you most right now?'], 'Omar')).toBe(false);
