@@ -14,3 +14,5 @@ Changed (pushed after tests: tsc, vitest 44 ok, mvn exit 0):
 - Robot retry after a failed AI call: 1.5 s x 2^n capped 12 s (was 4 s x 2^n capped 40 s).
 - persona.md: timings are yours, never send the client to look it up, never retract; no "i'm here" opener.
 Restart of hosted run: see next entry.
+
+Change pushed 17:35 UTC (commit 9a65293). Hosted run restarted 17:38 UTC with 3 chats still active (waited one 4-min check, as instructed).
