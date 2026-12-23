@@ -46,3 +46,18 @@ describe('partial hint while streaming', () => {
   });
   it('is not confused by braces and quotes inside a draft', () => { expect(parsePartialHint(full)?.directions[0].draft).toBe('draft {x} "q" 1'); });
 });
+
+import { voiceCheck } from './provider';
+describe('voiceCheck', () => {
+  it('always reminds of the voice, and repeats the advisor first lines only once the chat is a few turns old', () => {
+    const early = voiceCheck([{ who: 'client', text: 'hi' }, { who: 'advisor', text: 'hey love' }]);
+    expect(early).toContain('VOICE CHECK');
+    expect(early).not.toContain('START OF THIS CHAT');
+    const late = voiceCheck([
+      { who: 'client', text: 'hi' }, { who: 'advisor', text: 'hey love ,,,' }, { who: 'client', text: 'ok' },
+      { who: 'advisor', text: 'tell me more' }, { who: 'client', text: 'so' }, { who: 'advisor', text: 'Formal. Proper. Sentence.' },
+    ]);
+    expect(late).toContain('START OF THIS CHAT');
+    expect(late).toContain('- hey love ,,,');
+  });
+});

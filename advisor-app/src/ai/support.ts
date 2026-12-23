@@ -1,4 +1,5 @@
 import type { Turn } from './provider';
+import { voiceCheck } from './provider';
 import type { Risk } from './danger';
 
 /** The three AI helpers around the advisor: a hint above the reply box, "Help me say it", and the notes after a chat. */
@@ -25,7 +26,7 @@ export function recapText(r: Recap | null): string {
 }
 
 export function hintPrompt(o: { style: string; coach: string; name: string; file: string; turns: Turn[]; recap: Recap | null; ask?: string; typed?: string }): string {
-  const extra = (o.ask ? `\nTHE ADVISOR ASKS FOR: ${o.ask}\nAll 3 directions must follow this request, each a different path.` : '') + (o.typed ? `\nTHE ADVISOR ALREADY TYPED (keep their meaning and words in at least one draft): ${o.typed}` : '');
+  const extra = (o.ask ? `\nTHE ADVISOR ASKS FOR: ${o.ask}\nAll 3 directions must follow this request, each a different path.` : '') + (o.typed ? `\nTHE ADVISOR ALREADY TYPED (keep their meaning and words in at least one draft): ${o.typed}` : '') + `\n${voiceCheck(o.turns)}`;
   return `${o.coach}\n\n${o.style}\n\nCLIENT: ${o.name}. If you do not know their gender, avoid he and she.\nCLIENT CARD: ${o.file}\n${recapText(o.recap)}CHAT (latest last):\n${turnsText(o.turns, 8)}${extra}\n\n`
     + `Return ONLY this JSON, kept short:\n{"need":"what they are really asking, at most 8 words","intent":"one of ${INTENTS.join(' | ')}","risk":"none | check | care","openQuestion":"the client's last question if it is still unanswered, else empty",`
     + `"directions":[{"move":"one of ${MOVES.join(' | ')}","title":"2 to 6 words","why":"one short reason, 8 words at most","draft":"the message itself, 1 or 2 short lines, written as the advisor would send it, using this client's own words and details"}],"avoid":"one thing not to do, at most 10 words"}\n`

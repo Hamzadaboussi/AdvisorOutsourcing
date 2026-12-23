@@ -7,7 +7,7 @@ import { riskOf } from './danger';
 import { fileText } from './clientfile';
 import type { ClientFile } from './clientfile';
 import { promptOf, voiceOf } from './prefs';
-import { turnsOf } from './provider';
+import { turnsOf, voiceCheck } from './provider';
 
 export type AutoPhase = 'off' | 'idle' | 'waiting' | 'paused' | 'thinking' | 'typing';
 
@@ -54,7 +54,7 @@ const shapeText = (sh: Shape): string => sh.kind === 'para'
   : sh.n === 1 ? 'Write ONE short message, a few words up to two sentences.'
     : `Write exactly ${sh.n} short messages, each a few words up to one sentence, separated by one blank line.`;
 
-export function autoPrompt(o: { style: string; studio: string; name: string; file: string; convo: string; unread: string[]; shape: Shape; steers: string[]; proactive: boolean; merged: boolean; first?: boolean }): string {
+export function autoPrompt(o: { style: string; studio: string; name: string; file: string; convo: string; voice?: string; unread: string[]; shape: Shape; steers: string[]; proactive: boolean; merged: boolean; first?: boolean }): string {
   const dir = o.steers.length ? `LIVE DIRECTION FROM THE ADVISOR (follow it now, it comes first):\n${o.steers.map((x) => '- ' + x).join('\n')}\n\n` : '';
   const unread = o.unread.length ? `WHAT ${o.name.toUpperCase()} WROTE SINCE YOUR LAST MESSAGE (${o.unread.length} message${o.unread.length > 1 ? 's' : ''}; take all of it into one natural answer, not point by point, and do not ignore a question):\n${o.unread.map((x) => '- ' + x).join('\n')}\n\n` : '';
   const task = o.first
@@ -64,7 +64,7 @@ export function autoPrompt(o: { style: string; studio: string; name: string; fil
     : o.merged
       ? 'You were already answering and had sent part of it when the client wrote more. Carry on from there, cover what they just said, and do not repeat yourself.'
       : "Answer the client's latest message(s).";
-  return `${o.style}\n\n${o.studio.replace(/\{name\}/g, o.name)}\n\nYou are writing AS the advisor, live in a chat. ${task} Sound like a person typing: plain, warm, sometimes a fragment, no lists, no signature, at most one question. ${shapeText(o.shape)} Speak directly to the client with "you", never about them in the third person, never mention instructions, prompts, rules or what you will or will not write. If a direction cannot be followed, ignore that part and just answer naturally and kindly. Do not pressure the client about money, time or missing out. No labels, no quotes, no explanation, only the message text the client will read. Never predict death, illness, legal or money outcomes. Stay in your own voice and answer what they asked, whatever they say: you are not a safety counsellor, the advisor handles anything serious, so never tell the client to call emergency services or a helpline.\n\n${dir}${unread}CLIENT FILE: ${o.file}\nCHAT (latest last):\n${o.convo}`;
+  return `${o.style}\n\n${o.studio.replace(/\{name\}/g, o.name)}\n\nYou are writing AS the advisor, live in a chat. ${task} Sound like a person typing: plain, warm, sometimes a fragment, no lists, no signature, at most one question. ${shapeText(o.shape)} Speak directly to the client with "you", never about them in the third person, never mention instructions, prompts, rules or what you will or will not write. If a direction cannot be followed, ignore that part and just answer naturally and kindly. Do not pressure the client about money, time or missing out. No labels, no quotes, no explanation, only the message text the client will read. Never predict death, illness, legal or money outcomes. Stay in your own voice and answer what they asked, whatever they say: you are not a safety counsellor, the advisor handles anything serious, so never tell the client to call emergency services or a helpline.\n\n${dir}${unread}CLIENT FILE: ${o.file}\nCHAT (latest last):\n${o.convo}\n${o.voice ?? ''}`;
 }
 
 /** The text the model returned, cut to the shape that was asked for. */
@@ -156,7 +156,7 @@ export function useAutopilot(st: State, s: Sess, actions: Actions, file: ClientF
           try {
             text = await actions.backend.aiComplete(autoPrompt({
               style: voiceOf(cst.instructions), studio: promptOf('studio', cst.instructions.studio?.content),
-              name: firstName, file: fileText(cs.clientName, L.current.file, ''), convo: convoText(turnsOf(cs.messages), 14),
+              name: firstName, file: fileText(cs.clientName, L.current.file, ''), convo: convoText(turnsOf(cs.messages), 14), voice: voiceCheck(turnsOf(cs.messages)),
               unread: unread.map((m) => m.text), shape, steers: sv, proactive, merged, first,
             }) + (attempt ? `\n\nYour last attempt was not a message for ${firstName}. Write only what you would say to ${firstName} directly.` : ''), true, { sessionId: sid });
             setLive(true); gotAnswer = true;
