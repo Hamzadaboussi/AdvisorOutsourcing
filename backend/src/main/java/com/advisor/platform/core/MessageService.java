@@ -210,6 +210,11 @@ public class MessageService {
                 if (adapters.health(accountId) != AdapterHealth.LIVE) break;
                 Sess s = sessions.get(row[1]).orElse(null);
                 if (s == null) continue;
+                if (!"ACTIVE".equals(s.state())) {
+                    // the chat is over: this can never be delivered, and must not block the ones behind it
+                    markFailed(s, row[0], row[2], "the chat ended before this was sent");
+                    continue;
+                }
                 try {
                     adapters.adapter(accountId).sendMessage(s.externalId(), row[0], row[2]);
                     markSent(s, row[0], row[2]);

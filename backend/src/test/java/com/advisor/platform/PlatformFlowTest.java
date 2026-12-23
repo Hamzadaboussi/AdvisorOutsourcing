@@ -198,6 +198,29 @@ class PlatformFlowTest {
     }
 
     @Test
+    void heldMessagesOfAnEndedChatDoNotBlockTheLiveOnes() throws Exception {
+        WsClient a = online("tok-karim");
+        String old = ext(), cur = ext();
+        String s1 = offerTo(a, old);
+        a.cmd("{\"cmd\":\"claim\",\"sessionId\":\"" + s1 + "\"}");
+        channel.failSends = true;
+        channel.setChannel(AdapterHealth.RECOVERING);
+        a.cmd("{\"cmd\":\"send_message\",\"sessionId\":\"" + s1 + "\",\"clientMsgId\":\"o1\",\"text\":\"stale\"}");
+        channel.sink.clientEnded(old);
+        a.waitFor("session_over", 3000);
+        a.cmd("{\"cmd\":\"hang_up\",\"sessionId\":\"" + s1 + "\"}");
+        channel.failSends = false;
+        channel.setChannel(AdapterHealth.LIVE);
+        String s2 = offerTo(a, cur);
+        a.cmd("{\"cmd\":\"claim\",\"sessionId\":\"" + s2 + "\"}");
+        assertThat(a.cmd("{\"cmd\":\"send_message\",\"sessionId\":\"" + s2 + "\",\"clientMsgId\":\"c1\",\"text\":\"fresh\"}")
+                .path("data").path("status").asText()).isEqualTo("SENT");
+        assertThat(channel.sent.stream().anyMatch(x -> x.equals(old + ":stale"))).isFalse();
+        a.cmd("{\"cmd\":\"hang_up\",\"sessionId\":\"" + s2 + "\"}");
+        a.close();
+    }
+
+    @Test
     void aSessionIsClosedWhenTheChannelStaysDown() throws Exception {
         WsClient a = online("tok-karim");
         String sid = offerTo(a, ext());
