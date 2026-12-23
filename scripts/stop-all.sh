@@ -4,4 +4,3 @@ cd "$(dirname "$0")/.."
 rm -f .run/pids
 echo stopped
 pkill -f "scripts/robot-advisors.mjs" 2>/dev/null || true
-pkill -f "scripts/watchdog.py" 2>/dev/null || true

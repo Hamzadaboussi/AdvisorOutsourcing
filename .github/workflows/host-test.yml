@@ -37,7 +37,6 @@ jobs:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
       MCP_SECRET_IN: ${{ secrets.MCP_SECRET }}
       DATABASE_URL_IN: ${{ secrets.DATABASE_URL }}
-      NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -91,12 +90,6 @@ jobs:
         run: |
           nohup node scripts/robot-advisors.mjs http://localhost:8080 > .run/robot.out 2>&1 &
           sleep 15; cat .run/robot.out | sed -E 's/(token|secret)[^ ]*/\1 ***/Ig'
-      - name: Watchdog
-        run: |
-          if [ -n "$NTFY_TOPIC" ]; then echo "::add-mask::$NTFY_TOPIC"; fi
-          pip install --quiet --break-system-packages psycopg2-binary || pip install --quiet psycopg2-binary
-          nohup python3 scripts/watchdog.py > .run/watchdog.out 2>&1 &
-          sleep 3; cat .run/watchdog.out
       - name: Address
         run: |
           if [ -n "$NGROK_AUTHTOKEN" ] && [ -n "$NGROK_DOMAIN" ]; then
