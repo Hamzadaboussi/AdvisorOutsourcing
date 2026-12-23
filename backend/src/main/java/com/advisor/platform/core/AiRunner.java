@@ -61,7 +61,7 @@ public class AiRunner {
             + "no medical diagnosis. Never claim to be a person or deny that an AI is used.";
 
     /** The persona, the skills and the style alone are about 19,000 characters, so a long chat needs room on top of that. */
-    static final int MAX_PROMPT = 90_000;
+    public static final int MAX_PROMPT = 90_000;
 
     public boolean available() { return enabled; }
     public String model() { return model; }
