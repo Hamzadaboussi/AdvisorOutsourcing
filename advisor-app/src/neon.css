@@ -86,7 +86,7 @@ body{font:14px/1.45 var(--font);-webkit-font-smoothing:antialiased}
 .closedbar b{color:var(--ink)}.closedbar .btn{margin-left:auto}
 
 /* ---------- closed-chat summary ---------- */
-.sum{--sc:var(--brand);background:var(--side);border:1px solid var(--rule);border-radius:var(--r);box-shadow:var(--sh2);padding:18px 20px;display:grid;gap:16px;margin:10px 0 14px;width:min(100%,680px);justify-self:center}
+.sum{--sc:var(--brand);background:var(--side);border:1px solid var(--rule);border-radius:var(--r);box-shadow:var(--sh2);padding:18px 20px;display:grid;gap:16px;margin:10px 0 14px;width:100%;align-self:stretch;box-sizing:border-box}
 .sum.good{--sc:var(--neon)}.sum.ok{--sc:var(--brand)}.sum.warn{--sc:#E0A23B}.sum.none{--sc:var(--muted)}
 .sumtop{display:flex;align-items:center;gap:16px}
 .ring2{position:relative;width:64px;height:64px;flex:none}.ring2 svg{display:block}

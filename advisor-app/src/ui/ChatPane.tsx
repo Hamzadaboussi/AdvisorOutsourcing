@@ -92,11 +92,9 @@ export function ChatPane({ st, s, actions, draft, setDraft, ai, onBack, duel, pa
   // scroll only the message list (never the page around it), so the layout stays still
   useLayoutEffect(() => { const t = taRef.current; if (!t) return; t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, Math.round(window.innerHeight * 0.3)) + 'px'; }, [draft]);
   const toEnd = () => { const el = msgsRef.current; if (el) el.scrollTop = el.scrollHeight; };
-  // a closed chat opens on its summary, not at the last message
-  useEffect(() => { if (!closed) return; atBottom.current = false; const el = msgsRef.current; if (el) el.scrollTop = 0; }, [closed, s.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const lastOut = useRef(0);
   useLayoutEffect(() => {
-    if (closed) return; // a closed chat stays on its summary
+    if (closed) return; // a closed chat has its own scroll (below)
     const last = s.messages[s.messages.length - 1];
     const mine = !!last && last.dir === 'out';
     if (mine && s.messages.length !== lastOut.current) atBottom.current = true; // what you send always brings you to the end
@@ -172,6 +170,8 @@ export function ChatPane({ st, s, actions, draft, setDraft, ai, onBack, duel, pa
   const thread = s.messages.filter((m) => m.dir !== 'sys');
   const items = s.messages;
   const histSess = past?.sessions.find((x) => x.id === s.id);
+  // a closed chat opens at its end: the last messages, then the score and summary
+  useLayoutEffect(() => { if (closed) { atBottom.current = false; toEnd(); } }, [closed, s.id, items.length, histSess?.mood, histSess?.note]); // eslint-disable-line react-hooks/exhaustive-deps
   const lastTs = thread.length ? Date.parse(thread[thread.length - 1].ts) : Date.parse(s.startedAt);
   const durSec = Math.max(0, Math.round((Math.min(Date.parse(s.endAt), lastTs) - Date.parse(s.startedAt)) / 1000));
 
@@ -235,8 +235,6 @@ export function ChatPane({ st, s, actions, draft, setDraft, ai, onBack, duel, pa
       )}
 
       <div className="msgs" ref={msgsRef} onScroll={scrolled}>
-        {closed && <SessionSummary name={name1} messages={thread} durSec={durSec} mood={noteMood || histSess?.mood || ''} note={histSess?.note || ''}
-          facts={file.facts} told={(mem.recap?.told ?? []).map((t) => t.body)} reminder={mem.recap?.ask?.body ?? ''} />}
         <div className="sep new">{closed ? `Session closed · ${hhmm(s.startedAt)}` : `New paid session · ${hhmm(s.startedAt)}`}</div>
         {closed && items.length === 0 && <p className="small muted histnote">No messages were kept for this session.</p>}
         {items.map((m, i) => {
@@ -244,6 +242,8 @@ export function ChatPane({ st, s, actions, draft, setDraft, ai, onBack, duel, pa
           const nx = items.slice(i + 1).find((x) => x.dir !== 'sys');
           return <Bubble key={m.id} m={m} tail={!nx || nx.dir !== m.dir} />;
         })}
+        {closed && <SessionSummary name={name1} messages={thread} durSec={durSec} mood={noteMood || histSess?.mood || ''} note={histSess?.note || ''}
+          facts={file.facts} told={(mem.recap?.told ?? []).map((t) => t.body)} reminder={mem.recap?.ask?.body ?? ''} />}
         <div className={`typrow${s.typing ? ' on' : ''}`}><div><div className="b in tail"><div className="dots" aria-label="Typing"><span /><span /><span /></div></div></div></div>
         <div ref={endRef} />
       </div>
