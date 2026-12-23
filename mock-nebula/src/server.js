@@ -11,7 +11,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT ?? 4000);
 const mk = new Marketplace({
   speed: Number(process.env.SIM_SPEED ?? 1),
-  packMs: Number(process.env.PACK_MS ?? 300_000),
+  packMs: Number(process.env.PACK_MS ?? 600_000),
   clientWpm: Number(process.env.CLIENT_WPM ?? 28),
 });
 

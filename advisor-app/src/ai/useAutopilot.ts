@@ -6,7 +6,7 @@ import { asParts, convoText } from './coach';
 import { riskOf } from './danger';
 import { fileText } from './clientfile';
 import type { ClientFile } from './clientfile';
-import { promptOf } from './prefs';
+import { promptOf, voiceOf } from './prefs';
 import { turnsOf } from './provider';
 
 export type AutoPhase = 'off' | 'idle' | 'waiting' | 'paused' | 'thinking' | 'typing';
@@ -155,7 +155,7 @@ export function useAutopilot(st: State, s: Sess, actions: Actions, file: ClientF
           let text = '';
           try {
             text = await actions.backend.aiComplete(autoPrompt({
-              style: promptOf('style', cst.instructions.style?.content), studio: promptOf('studio', cst.instructions.studio?.content),
+              style: voiceOf(cst.instructions), studio: promptOf('studio', cst.instructions.studio?.content),
               name: firstName, file: fileText(cs.clientName, L.current.file, ''), convo: convoText(turnsOf(cs.messages), 14),
               unread: unread.map((m) => m.text), shape, steers: sv, proactive, merged, first,
             }) + (attempt ? `\n\nYour last attempt was not a message for ${firstName}. Write only what you would say to ${firstName} directly.` : ''), true, { sessionId: sid });

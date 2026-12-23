@@ -5,6 +5,7 @@ import type { Prefs } from '../net/backend';
 import type { State } from '../state/types';
 
 const L: Record<string, [string, string]> = {
+  persona: ['Advisor persona', 'Who the AI writes as: personality, how they type, how they treat each kind of client. Edit it to match you.'],
   style: ['Writing style', 'Shared by the hint and Help me say it.'],
   studio: ['Help me say it', 'How the three angles are written. Use {{name}} for the client first name.'],
   coach: ['Hint', 'What the client is really asking and up to three directions.'],
@@ -31,7 +32,7 @@ export function AiSettings({ st, actions, onClose }: { st: State; actions: Actio
         <div className="pms">
           {Object.keys(L).map((k) => (
             <label className="pmf" key={k}><b>{L[k][0]}</b><span>{L[k][1]}</span>
-              <textarea rows={k === 'style' ? 6 : 8} value={prompts[k]} onChange={(e) => setPrompts({ ...prompts, [k]: e.target.value })} /></label>
+              <textarea rows={k === 'persona' ? 14 : k === 'style' ? 6 : 8} value={prompts[k]} onChange={(e) => setPrompts({ ...prompts, [k]: e.target.value })} /></label>
           ))}
           <h4>Speed</h4>
           <div className="pmrow">

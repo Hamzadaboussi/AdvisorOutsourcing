@@ -6,7 +6,7 @@ import type { ClientFile } from './clientfile';
 import { convoText } from './coach';
 import { dangerOf, worse } from './danger';
 import type { Risk } from './danger';
-import { promptOf } from './prefs';
+import { promptOf, voiceOf } from './prefs';
 import { turnsOf } from './provider';
 import { anglesPrompt, hintPrompt, parseAngles, parseHint, parsePartialHint, parseIdeas, parseWrap, tarotPrompt, wrapPrompt } from './support';
 import type { Angle, Hint, Recap, WrapDraft } from './support';
@@ -56,7 +56,7 @@ export function useHint(st: State, s: Sess, actions: Actions, file: ClientFile, 
     try {
       const stale = () => { const n = L.current.s.messages.filter((m) => m.dir !== 'sys'); return auto && n[n.length - 1]?.id !== forId; }; // the chat moved on while an automatic hint was being made
       const raw = await withTimeout(actions.backend.aiStream(hintPrompt({
-        style: promptOf('style', cst.instructions.style?.content), coach: promptOf('coach', cst.instructions.coach?.content),
+        style: voiceOf(cst.instructions), coach: promptOf('coach', cst.instructions.coach?.content),
         name: cs.clientName.split(' ')[0], file: fileText(cs.clientName, cf, ''), turns: turnsOf(cs.messages), recap: cr, ask: ask || undefined, typed: typedNow().trim() || undefined,
       }), (soFar) => {
         const part = parsePartialHint(soFar);
@@ -106,7 +106,7 @@ export function useSayIt(st: State, s: Sess, actions: Actions, file: ClientFile,
     setError(''); setBusy(true);
     try {
       const raw = await actions.backend.aiComplete(anglesPrompt({
-        style: promptOf('style', st.instructions.style?.content), studio: promptOf('studio', st.instructions.studio?.content),
+        style: voiceOf(st.instructions), studio: promptOf('studio', st.instructions.studio?.content),
         name: s.clientName.split(' ')[0], file: fileText(s.clientName, file, ''), turns: turnsOf(s.messages), idea: text, tweak, recap,
       }));
       const out = parseAngles(raw);
@@ -121,7 +121,7 @@ export function useSayIt(st: State, s: Sess, actions: Actions, file: ClientFile,
 
 /** Ideas for a card the advisor really pulled, asked for on demand. */
 export async function tarotIdeas(st: State, s: Sess, actions: Actions, card: string): Promise<string[]> {
-  const raw = await actions.backend.aiComplete(tarotPrompt({ style: promptOf('style', st.instructions.style?.content), name: s.clientName.split(' ')[0], card, turns: turnsOf(s.messages) }), true);
+  const raw = await actions.backend.aiComplete(tarotPrompt({ style: voiceOf(st.instructions), name: s.clientName.split(' ')[0], card, turns: turnsOf(s.messages) }), true);
   return parseIdeas(raw);
 }
 

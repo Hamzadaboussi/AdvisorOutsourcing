@@ -23,7 +23,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class InstructionSeeder {
     private static final Logger log = LoggerFactory.getLogger(InstructionSeeder.class);
-    private static final String[] KINDS = {"style", "studio", "coach", "client", "temper_easy", "temper_skeptical", "temper_hard", "ping"};
+    private static final String[] KINDS = {"style", "persona", "studio", "coach", "client", "temper_easy", "temper_skeptical", "temper_hard", "ping"};
     /** Kinds whose shipped text changed on purpose (the human-leads redesign: no hooks, no confident predictions). */
     static final List<String> REWRITTEN = List.of("style", "studio", "coach");
     private final JdbcClient jdbc;
