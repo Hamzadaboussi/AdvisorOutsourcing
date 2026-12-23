@@ -39,6 +39,15 @@ export class Backend {
     this.ws?.close();
   }
 
+  /** Tells the platform what the automatic accept or reply did, for the audit. Never throws, never waits. */
+  audit(kind: string, sessionId: string | null, detail: string, level: 'INFO' | 'WARN' | 'ERROR' = 'INFO', ms?: number): void {
+    void fetch(this.base + '/me/ai/audit', {
+      method: 'POST', keepalive: true,
+      headers: { authorization: 'Bearer ' + this.token, 'content-type': 'application/json' },
+      body: JSON.stringify({ kind, sessionId, detail: detail.slice(0, 1500), level, ms }),
+    }).catch(() => {});
+  }
+
   /** Runs a prompt on Claude through the platform. Throws with the HTTP status when the AI is not available. */
   async aiComplete(prompt: string, fast = false, auto?: { sessionId: string }): Promise<string> {
     const r = await fetch(this.base + '/me/ai/complete', {
@@ -111,7 +120,7 @@ export class Backend {
   }
   /** What the AI showed and what the advisor did with it. Best effort: a failed log never blocks the chat. */
   aiLog(e: { sessionId: string; kind: 'HINT' | 'ANGLE' | 'CARE'; move?: string; outcome: 'SHOWN' | 'PICKED' | 'EDITED' | 'UNCHANGED' | 'DISMISSED'; latencyMs?: number }): void {
-    void this.http('POST', '/me/ai/log', e).catch(() => {});
+    void this.http('POST', '/me/ai/audit', e).catch(() => {});
   }
 
   async aiStatus(): Promise<{ available: boolean; model: string }> { return this.rest('/me/ai/status'); }

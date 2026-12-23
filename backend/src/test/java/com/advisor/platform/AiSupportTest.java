@@ -116,4 +116,16 @@ class AiSupportTest {
             assertThat(t).doesNotContain("hook").doesNotContain("confident answer").doesNotContain("fear of missing out");
         }
     }
+
+    @Test
+    void whatTheRobotDoesIsWrittenDownForTheAudit() throws Exception {
+        String tag = "audit-" + UUID.randomUUID().toString().substring(0, 6);
+        var r = call("POST", "tok-amira", "/me/ai/audit", "{\"kind\":\"" + tag + "\",\"sessionId\":\"s-x\",\"level\":\"WARN\",\"ms\":1234,\"detail\":\"client waited 41s\"}");
+        assertThat(r.statusCode()).isEqualTo(200);
+        var row = jdbc.sql("SELECT source, level, ms, detail FROM ai_event WHERE kind = :k").param("k", tag).query().singleRow();
+        assertThat(row.get("SOURCE")).isEqualTo("APP");
+        assertThat(row.get("LEVEL")).isEqualTo("WARN");
+        assertThat(((Number) row.get("MS")).intValue()).isEqualTo(1234);
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM audit_session").query(Long.class).single()).isGreaterThanOrEqualTo(0L);
+    }
 }

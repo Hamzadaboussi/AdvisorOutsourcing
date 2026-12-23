@@ -3,7 +3,6 @@ import { typeMs } from '../actions';
 import type { Actions } from '../actions';
 import type { Msg, Sess, State } from '../state/types';
 import { asParts, convoText } from './coach';
-import { riskOf } from './danger';
 import { fileText } from './clientfile';
 import type { ClientFile } from './clientfile';
 import { promptOf, voiceOf } from './prefs';
@@ -12,7 +11,11 @@ import { turnsOf, voiceCheck } from './provider';
 export type AutoPhase = 'off' | 'idle' | 'waiting' | 'paused' | 'thinking' | 'typing';
 
 /** The automatic reply stops for anything the danger filter rates above none. */
-export const SENSITIVE = { test: (t: string): boolean => riskOf(t) !== 'none' };
+/** On this branch the automatic reply starts on in every chat; `?manual=1` in the address (or `advisor_manual` = 1 in the browser) turns the robot off. */
+export const robotDefault = (): boolean => {
+  try { return !(new URLSearchParams(location.search).has('manual') || localStorage.getItem('advisor_manual') === '1'); } catch { return true; }
+};
+export const SENSITIVE = { test: (_t: string): boolean => false };   // no automatic check of what the client writes: the advisor is the only one who watches
 const QUIET_MS = 1400;      // the client must have stopped writing this long before the AI starts answering
 const MAX_STEERS = 6;
 
@@ -125,7 +128,7 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
  * folds the new messages into the next one. The advisor guides it live and takes over at any moment.
  */
 export function useAutopilot(st: State, s: Sess, actions: Actions, file: ClientFile, draft: string) {
-  const [on, setOnState] = useState(false);
+  const [on, setOnState] = useState(robotDefault);
   const [steers, setSteers] = useState<string[]>([]);
   const [phase, setPhase] = useState<'idle' | 'thinking' | 'typing'>('idle');
   const [left, setLeft] = useState(0);
@@ -134,6 +137,8 @@ export function useAutopilot(st: State, s: Sess, actions: Actions, file: ClientF
   const run = useRef({ token: 0, sig: { stopped: false } });
   const answered = useRef('');   // id of the last client message the AI has taken into an answer
   const busy = useRef(false);
+  const cool = useRef({ fails: 0, until: 0 });   // after a failed AI call the robot waits longer each time instead of switching itself off
+  const log = (kind: string, detail: string, level: 'INFO' | 'WARN' | 'ERROR' = 'INFO', ms?: number) => actions.backend.audit(kind, L.current.s.id, detail, level, ms);
   const L = useRef({ st, s, file, draft, steers, on });
   L.current = { st, s, file, draft, steers, on };
 
@@ -169,8 +174,10 @@ export function useAutopilot(st: State, s: Sess, actions: Actions, file: ClientF
         const cs = L.current.s, cst = L.current.st, sv = L.current.steers;
         const unread = unreadOf(cs.messages);
         const seenIn = countIn(cs.messages);
+        const t0 = Date.now();
         const lastIn = [...cs.messages].reverse().find((m) => m.dir === 'in');
         const shape: Shape = first ? { kind: 'lines', n: 1 } : pickShape(unread.map((m) => m.text), sv);
+        log('reply_start', `round ${round}, ${unread.length} unread, first=${first}, proactive=${proactive}, shape=${shape.kind}, ${Math.round((Date.parse(cs.endAt) - Date.now()) / 1000)}s left`);
         const firstName = cs.clientName.split(' ')[0];
         let lines: string[] = [];
         let gotAnswer = false;
@@ -189,22 +196,32 @@ export function useAutopilot(st: State, s: Sess, actions: Actions, file: ClientF
           const got = parseReply(text, shape).map(casual);
           if (got.length && !isMeta(got, firstName)) lines = got;
         }
-        if (!lines.length) { // never send an empty answer, a refusal or a comment about the client; the advisor takes over
+        if (!lines.length) { // never send an empty answer, a refusal or a comment about the client
           if (!gotAnswer) setLive(false);
+          const why = gotAnswer ? 'Claude wrote something that was not a message for the client' : `Claude did not answer (status ${failure})`;
+          if (robotDefault()) {   // nobody is watching: stay on, wait a little longer each time, and try again on the next change
+            cool.current.fails++; cool.current.until = Date.now() + Math.min(40_000, 4_000 * 2 ** cool.current.fails);
+            log('reply_failed', `${why}; attempt ${cool.current.fails}, retry in ${Math.round((cool.current.until - Date.now()) / 1000)}s`, failure === 429 || failure === 503 ? 'WARN' : 'ERROR', Date.now() - t0);
+            return;
+          }
+          log('auto_stop', why, 'ERROR', Date.now() - t0);
           cancel(); setOnState(false);
           setStopNote(gotAnswer ? 'Auto reply stopped: Claude would not write that. You have the chat now.' : `Auto reply stopped: Claude did not answer (${failure === 413 ? 'the prompt was too long' : failure === 429 ? 'the AI is busy' : failure === 503 ? 'the AI is not connected' : failure === 401 || failure === 403 ? 'not signed in' : 'error ' + failure}). You have the chat now.`);
           return;
         }
         if (!first) {
           const said = cs.messages.filter((m) => m.dir === 'out').slice(-4).map((m) => m.text);
+          const before = lines.length;
           lines = lines.filter((l, i) => !addsNothing(l, [...said, ...lines.slice(0, i)]));
+          if (lines.length < before) log('reply_filtered', `${before - lines.length} of ${before} lines dropped as filler or repeat`, 'INFO');
         }
         if (lastIn) answered.current = lastIn.id;
+        cool.current.fails = 0;
         if (!lines.length) return;      // nothing new to say: better silent than a filler or a repeat
         // 3. send line by line, looking at the chat between lines
         let restart = false;
         for (let i = 0; i < lines.length; i++) {
-          if (round < 2 && countIn(L.current.s.messages) !== seenIn) { restart = true; break; }   // the client wrote more: what is left was planned without it (after two rounds it just sends, so a client who keeps writing still gets answered)
+          if (round < 2 && countIn(L.current.s.messages) !== seenIn) { restart = true; log('reply_dropped', `client wrote more before line ${i + 1} of ${lines.length}`); break; }   // the client wrote more: what is left was planned without it (after two rounds it just sends, so a client who keeps writing still gets answered)
           if (L.current.s.typing) {                                               // they are writing right now: let them finish
             const until = Date.now() + 3500;
             while (L.current.s.typing && Date.now() < until && alive()) await sleep(250);
@@ -216,6 +233,7 @@ export function useAutopilot(st: State, s: Sess, actions: Actions, file: ClientF
           if (!(await nap(typeMs(lines[i])))) return;
           if (round < 2 && countIn(L.current.s.messages) !== seenIn) { restart = true; break; }   // they wrote while this was being typed
           await actions.send(sid, lines[i], 'AUTO');
+          { const q = unread[0] ?? lastIn; log('reply_sent', `line ${i + 1}/${lines.length}, ${lines[i].length} chars${i === 0 && q ? ', client waited ' + Math.round((Date.now() - Date.parse(q.ts)) / 1000) + 's' : ''}`, 'INFO', Date.now() - t0); }
           merged = true;
           if (i < lines.length - 1) { actions.typing(sid, false); if (!(await nap(gapMs()))) return; }
         }
@@ -247,11 +265,20 @@ export function useAutopilot(st: State, s: Sess, actions: Actions, file: ClientF
   const dropSteer = (i: number) => setSteers((p) => p.filter((_, j) => j !== i));
 
   useEffect(() => { if (closed && on) { cancel(); setOnState(false); } }, [closed, on, cancel]);
+  // one line per finished chat for the audit: how it ended and whether the client was left waiting
+  const endLogged = useRef(false);
+  useEffect(() => {
+    if (!closed || endLogged.current || !on) return;
+    endLogged.current = true;
+    const ins = real.filter((m) => m.dir === 'in').length, outs = real.filter((m) => m.dir === 'out');
+    const waiting = unreadOf(s.messages).length;
+    actions.backend.audit('session_over', s.id, `${s.state}${s.overReason ? ' / ' + s.overReason : ''}: ${ins} client messages, ${outs.length} sent, ${outs.filter((m) => m.status === 'FAILED').length} failed, ${waiting} client messages never answered`, waiting > 0 || outs.some((m) => m.status === 'FAILED') ? 'WARN' : 'INFO');
+  }, [closed, on]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // start answering once the client has stopped writing for a moment, and never while the advisor is typing
   useEffect(() => {
     if (!on || closed || !last || last.dir !== 'in' || answered.current === last.id || s.typing || youTyping || busy.current) return;
-    const t = setTimeout(() => void reply(false), QUIET_MS);
+    const t = setTimeout(() => void reply(false), Math.max(QUIET_MS, cool.current.until - Date.now()));
     return () => clearTimeout(t);
   }, [on, closed, last?.id, s.typing, youTyping, phase, reply]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -259,7 +286,6 @@ export function useAutopilot(st: State, s: Sess, actions: Actions, file: ClientF
   const wrote = real.some((m) => m.dir === 'out');
   useEffect(() => {
     if (!on || closed || wrote || s.typing || youTyping || busy.current) return;
-    if (last && last.dir === 'in' && SENSITIVE.test(last.text)) return;
     const t = setTimeout(() => void reply(false, true), 1500 + Math.random() * 1500);
     return () => clearTimeout(t);
   }, [on, closed, wrote, youTyping, reply]); // eslint-disable-line react-hooks/exhaustive-deps

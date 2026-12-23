@@ -133,9 +133,36 @@ public class MeController {
         return ResponseEntity.ok().header("Content-Type", "text/event-stream; charset=utf-8").header("Cache-Control", "no-cache").header("X-Accel-Buffering", "no").body(out);
     }
 
+    /** The advisor app reports what the automatic accept and reply did, for the audit. */
+    @PostMapping("/ai/audit")
+    public Map<String, Object> aiLog(HttpServletRequest req, @RequestBody Map<String, Object> body) {
+        Principal me = (Principal) req.getAttribute("principal");
+        Object ms = body.get("ms");
+        record(me.id(), str(body.get("sessionId"), 40), "APP", str(body.get("kind"), 40), str(body.get("level"), 8), ms instanceof Number n ? n.intValue() : null, str(body.get("detail"), 1500));
+        return Map.of("ok", true);
+    }
+
+    private static String str(Object o, int max) {
+        if (o == null) return null;
+        String t = String.valueOf(o);
+        return t.length() > max ? t.substring(0, max) : t;
+    }
+
+    /** Never lets a logging problem break a chat. */
+    private void record(String advisorId, String sessionId, String source, String kind, String level, Integer ms, String detail) {
+        try {
+            jdbc.sql("INSERT INTO ai_event (ts, advisor_id, session_id, source, kind, level, ms, detail) VALUES (:ts, :a, :s, :src, :k, :l, :ms, :d)")
+                    .param("ts", java.sql.Timestamp.from(clock.instant())).param("a", advisorId).param("s", sessionId).param("src", source)
+                    .param("k", kind == null ? "note" : kind).param("l", level == null ? "INFO" : level).param("ms", ms).param("d", detail).update();
+        } catch (RuntimeException e) { /* the audit is best effort */ }
+    }
+
     @PostMapping("/ai/complete")
     public ResponseEntity<Map<String, Object>> aiComplete(HttpServletRequest req, @RequestBody Map<String, String> body) {
         Principal me = (Principal) req.getAttribute("principal");
+        long t0 = System.currentTimeMillis();
+        String purpose = String.valueOf(body.get("purpose")), sid = body.get("sessionId");
+        int chars = body.get("prompt") == null ? 0 : body.get("prompt").length();
         if ("auto".equals(body.get("purpose"))) { // the automatic reply may only run for a session on the simulated marketplace
             var sess = body.get("sessionId") == null ? java.util.Optional.<Sess>empty() : sessions.get(body.get("sessionId"));
             if (sess.isEmpty() || !me.id().equals(sess.get().advisorId())
@@ -144,8 +171,11 @@ public class MeController {
             }
         }
         try {
-            return ResponseEntity.ok(Map.of("text", ai.complete(me.id(), body.get("prompt"), "fast".equals(body.get("model")))));
+            String text = ai.complete(me.id(), body.get("prompt"), "fast".equals(body.get("model")));
+            record(me.id(), sid, "SERVER", "ai_call", "INFO", (int) (System.currentTimeMillis() - t0), purpose + " ok, prompt " + chars + " chars, answer " + text.length() + " chars");
+            return ResponseEntity.ok(Map.of("text", text));
         } catch (AiRunner.AiException e) {
+            record(me.id(), sid, "SERVER", "ai_call", e.status == 429 || e.status == 503 ? "WARN" : "ERROR", (int) (System.currentTimeMillis() - t0), purpose + " failed " + e.status + ": " + e.getMessage() + ", prompt " + chars + " chars");
             return ResponseEntity.status(e.status).body(Map.of("error", e.getMessage()));
         }
     }

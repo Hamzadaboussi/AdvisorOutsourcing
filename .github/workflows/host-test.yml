@@ -19,6 +19,9 @@ on:
       spawn_every_seconds:
         description: Seconds between new clients (when a request is already waiting, none is added)
         default: "90"
+      robots:
+        description: Robot advisors that sign in, accept and answer by themselves (0 = none, you work by hand)
+        default: "2"
 permissions:
   contents: write
 concurrency:
@@ -81,6 +84,12 @@ jobs:
           bash scripts/start-all.sh
           nohup node scripts/gateway.mjs > .run/gateway.log 2>&1 &
           sleep 2
+      - name: Robot advisors
+        if: ${{ inputs.robots != '0' }}
+        env: { CHROME_PATH: /usr/bin/google-chrome, ROBOTS: "${{ inputs.robots }}" }
+        run: |
+          nohup node scripts/robot-advisors.mjs http://localhost:8080 > .run/robot.out 2>&1 &
+          sleep 15; cat .run/robot.out | sed -E 's/(token|secret)[^ ]*/\1 ***/Ig'
       - name: Address
         run: |
           if [ -n "$NGROK_AUTHTOKEN" ] && [ -n "$NGROK_DOMAIN" ]; then
