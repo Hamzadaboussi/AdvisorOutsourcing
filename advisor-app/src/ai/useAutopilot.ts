@@ -172,6 +172,7 @@ export function useAutopilot(st: State, s: Sess, actions: Actions, file: ClientF
         const firstName = cs.clientName.split(' ')[0];
         let lines: string[] = [];
         let gotAnswer = false;
+        let failure = 0;
         for (let attempt = 0; attempt < 2 && !lines.length; attempt++) {
           let text = '';
           try {
@@ -181,7 +182,7 @@ export function useAutopilot(st: State, s: Sess, actions: Actions, file: ClientF
               unread: unread.map((m) => m.text), shape, steers: sv, proactive, merged, first,
             }) + (attempt ? `\n\nYour last attempt was not a message for ${firstName}. Write only what you would say to ${firstName} directly.` : ''), true, { sessionId: sid });
             setLive(true); gotAnswer = true;
-          } catch { text = ''; }
+          } catch (e) { text = ''; failure = (e as { status?: number }).status ?? -1; }
           if (!alive()) return;
           const got = parseReply(text, shape).map(casual);
           if (got.length && !isMeta(got, firstName)) lines = got;
@@ -189,7 +190,7 @@ export function useAutopilot(st: State, s: Sess, actions: Actions, file: ClientF
         if (!lines.length) { // never send an empty answer, a refusal or a comment about the client; the advisor takes over
           if (!gotAnswer) setLive(false);
           cancel(); setOnState(false);
-          setStopNote(gotAnswer ? 'Auto reply stopped: Claude would not write that. You have the chat now.' : 'Auto reply stopped: Claude did not answer. You have the chat now.');
+          setStopNote(gotAnswer ? 'Auto reply stopped: Claude would not write that. You have the chat now.' : `Auto reply stopped: Claude did not answer (${failure === 413 ? 'the prompt was too long' : failure === 429 ? 'the AI is busy' : failure === 503 ? 'the AI is not connected' : failure === 401 || failure === 403 ? 'not signed in' : 'error ' + failure}). You have the chat now.`);
           return;
         }
         if (!first) {

@@ -60,6 +60,9 @@ public class AiRunner {
             + "Never use fear, loneliness or missing out to keep a client talking or paying; a prediction is a sensation you give with confidence, timing included (a moon phase, a season, a few weeks), never stated as pure truth; "
             + "no medical diagnosis. Never claim to be a person or deny that an AI is used.";
 
+    /** The persona, the skills and the style alone are about 19,000 characters, so a long chat needs room on top of that. */
+    static final int MAX_PROMPT = 90_000;
+
     public boolean available() { return enabled; }
     public String model() { return model; }
 
@@ -69,7 +72,7 @@ public class AiRunner {
     public String complete(String advisorId, String prompt, boolean fast) {
         if (!enabled) throw new AiException(503, "the AI is not connected on this server");
         if (prompt == null || prompt.isBlank()) throw new AiException(400, "empty prompt");
-        if (prompt.length() > 24_000) throw new AiException(413, "prompt too long");
+        if (prompt.length() > MAX_PROMPT) throw new AiException(413, "prompt too long");
         throttle(advisorId);
         try {
             if (!slots.tryAcquire(5, TimeUnit.SECONDS)) throw new AiException(429, "the AI is busy, try again");
@@ -112,7 +115,7 @@ public class AiRunner {
     public String stream(String advisorId, String prompt, boolean fast, Consumer<String> onDelta) {
         if (!enabled) throw new AiException(503, "the AI is not connected on this server");
         if (prompt == null || prompt.isBlank()) throw new AiException(400, "empty prompt");
-        if (prompt.length() > 24_000) throw new AiException(413, "prompt too long");
+        if (prompt.length() > MAX_PROMPT) throw new AiException(413, "prompt too long");
         throttle(advisorId);
         try {
             if (!slots.tryAcquire(5, TimeUnit.SECONDS)) throw new AiException(429, "the AI is busy, try again");
