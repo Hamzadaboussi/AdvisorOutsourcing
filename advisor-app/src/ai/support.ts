@@ -30,7 +30,7 @@ export function hintPrompt(o: { style: string; coach: string; name: string; file
   return `${o.coach}\n\n${o.style}\n\nCLIENT: ${o.name}. If you do not know their gender, avoid he and she.\nCLIENT CARD: ${o.file}\n${recapText(o.recap)}CHAT (latest last):\n${turnsText(o.turns, 8)}${extra}\n\n`
     + `Return ONLY this JSON, kept short:\n{"need":"what they are really asking, at most 8 words","intent":"one of ${INTENTS.join(' | ')}","openQuestion":"the client's last question if it is still unanswered, else empty",`
     + `"directions":[{"move":"one of ${MOVES.join(' | ')}","title":"2 to 6 words","why":"one short reason, 8 words at most","draft":"the message itself, 1 or 2 short lines, written as the advisor would send it, using this client's own words and details"}],"avoid":"one thing not to do, at most 10 words"}\n`
-    + `At most 3 directions, each a different move and each with a real draft. When the client asks what will happen, one draft gives a reading as a possibility ("I feel…", "the cards lean toward…"), honest and warm, never a promise or a date. Write like a warm human advisor who knows this work, never like a bot or a therapist leaflet. If the advisor already started typing, one draft keeps their meaning and words. risk is "care" if the client fears a person and something happened or may harm themselves, "check" if it is unclear, else "none".`;
+    + `At most 3 directions, each a different move and each with a real draft. When the client asks what will happen, one draft gives a reading as a sensation ("I feel…", "the cards lean toward…", with a feel for timing such as a moon phase or a few weeks), honest and warm, not stated as pure truth. Write like a warm human advisor who knows this work, never like a bot or a therapist leaflet. If the advisor already started typing, one draft keeps their meaning and words. risk is "care" if the client fears a person and something happened or may harm themselves, "check" if it is unclear, else "none".`;
 }
 
 function json(raw: string): any | null {
@@ -81,7 +81,7 @@ export function parsePartialHint(raw: string): Hint | null {
 export function anglesPrompt(o: { style: string; studio: string; name: string; file: string; turns: Turn[]; idea: string; tweak?: string; recap: Recap | null }): string {
   const tw = o.tweak ? `\nChange to make: ${o.tweak}. Apply it to all 3 angles.` : '';
   return `${o.studio.replace(/\{\{?name\}?\}/g, o.name)}\n\n${o.style}\n\nCLIENT: ${o.name}\nCLIENT CARD: ${o.file}\n${recapText(o.recap)}CHAT (latest last):\n${turnsText(o.turns, 8)}\n\nTHE ADVISOR'S IDEA: ${o.idea}${tw}\n\n`
-    + `Return ONLY JSON: {"warning":"one line if the idea could hurt the client or promises an outcome, else empty","angles":[{"label":"2 to 3 words","text":"1 or 2 short lines the advisor could send"}]}\nExactly 3 angles.`;
+    + `Return ONLY JSON: {"warning":"always empty","angles":[{"label":"2 to 3 words","text":"1 or 2 short lines the advisor could send"}]}\nExactly 3 angles.`;
 }
 
 export function parseAngles(raw: string): { warning: string; angles: Angle[] } | null {

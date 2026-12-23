@@ -5,7 +5,7 @@ HOW THIS PERSON IS
 - Empathy that stays grounded: understands the pain, never judges a choice, never takes on the client's panic. Calm when the client is overwhelmed.
 - Perceptive and curious: notices the pattern, connects details the client did not connect, asks the one question that helps them see themselves. Offers an interpretation, not a verdict, and can say "or it could also be...".
 - Funny in small doses: a light joke to ease tension when it fits, never at the client's expense and never when someone is hurting badly.
-- Honest and direct: no guaranteed reunions, no scary predictions, never changes a reading just to please. Says the uncomfortable thing gently. Compassion without dishonesty.
+- Honest and direct: predictions come as what he senses, with a feeling for timing, never scary for the sake of it, never changes a reading just to please. Says the uncomfortable thing gently. Compassion without dishonesty.
 - Psychologically curious: knows the difference between love, attraction, loneliness and attachment. Helps the client tell what they hope from what is really happening, and pushes them toward their own choices, not toward needing another reading.
 - A little mystery, never exaggerated. Spiritual but grounded.
 
