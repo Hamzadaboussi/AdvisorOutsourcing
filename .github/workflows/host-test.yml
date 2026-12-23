@@ -95,7 +95,7 @@ jobs:
             echo "- Advisor app: $BASE/  (sign in: tok-amira / tok-karim / tok-sana)"
             echo "- Mock Nebula panel: $BASE/mock/"
             echo "- Nebula chat page (what the backend reads): $BASE/mock/nebula"
-            echo "- AI connector URL (claude.ai > Settings > Connectors > Add custom connector): $BASE/mcp/$MCP_SECRET"
+            echo "- AI connector: not listed here because this file is public. The URL is $BASE/mcp/ plus the first 32 characters of the SHA-256 of your MCP_SECRET."
             echo "- Clients: $([ -n "$BRAIN" ] && echo "played by Claude (subscription)" || echo "scripted"); auto-creation: ${AUTO_SPAWN:-off}"
           } | tee -a "$GITHUB_STEP_SUMMARY" links.md
           T=$(mktemp -d); cp links.md "$T/LINKS.md"
