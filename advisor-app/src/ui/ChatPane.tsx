@@ -143,7 +143,10 @@ export function ChatPane({ st, s, actions, draft, setDraft, ai, onBack, duel, pa
   };
   /** The plain text shown if the AI cannot draft the notes. */
   const summary = () => `Talked with ${name1}.`;
+  const finishing = useRef(false);
   const finish = async () => {
+    if (finishing.current) return;   // one click, one closing message
+    finishing.current = true;
     setEnding(false);
     if (!closed && sendClosing && closing.trim()) await actions.send(s.id, closing.trim());
     if (!closed) await actions.hangUp(s.id);
@@ -159,6 +162,7 @@ export function ChatPane({ st, s, actions, draft, setDraft, ai, onBack, duel, pa
       }
       mem.reload();
     } catch { /* the session note is saved; the extra notes can be written in the client card */ }
+    finishing.current = false;
   };
   // a session the client or the clock closed asks for its note after a moment, like the prototype
   useEffect(() => {
