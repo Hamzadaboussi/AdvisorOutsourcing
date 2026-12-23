@@ -206,7 +206,7 @@ export function useAutopilot(st: State, s: Sess, actions: Actions, file: ClientF
           if (!gotAnswer) setLive(false);
           const why = gotAnswer ? 'Claude wrote something that was not a message for the client' : `Claude did not answer (status ${failure})`;
           if (robotDefault()) {   // nobody is watching: stay on, wait a little longer each time, and try again on the next change
-            cool.current.fails++; cool.current.until = Date.now() + Math.min(40_000, 4_000 * 2 ** cool.current.fails);
+            cool.current.fails++; cool.current.until = Date.now() + Math.min(12_000, 1_500 * 2 ** cool.current.fails);
             log('reply_failed', `${why}; attempt ${cool.current.fails}, retry in ${Math.round((cool.current.until - Date.now()) / 1000)}s`, failure === 429 || failure === 503 ? 'WARN' : 'ERROR', Date.now() - t0);
             return;
           }

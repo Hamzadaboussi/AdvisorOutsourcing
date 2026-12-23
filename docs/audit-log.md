@@ -1,0 +1,16 @@
+# Audit log (newest last)
+
+## 2026-12-23 17:35 UTC (first audit)
+Sessions read: 6 finished since the run started 17:14 (s-73aaed28, f578c64f, c221e1ca, b5066e26, a5e3a71f, c72d4156); 4 more still active. Transcripts read in full for 4.
+Satisfaction (6): satisfied 1 (family chat, thanked the pie/crust line), unsure 1, unhappy 4 (money back, "not paying for silence", "worst secs ever", "wasted my reason for paying").
+Psychic job: readings are real when they arrive (cards, timing, plain voice), yes/no answered. But one broke persona: told the client to look up the moon date on a calendar, "not something i feel" (b5066e26), then client said it was "made up".
+Main findings:
+- Waits: replies took 40-200 s (max 201 s). Cause: server AI limits. 65 ai_call WARN 429 ("AI is busy" after 5 s wait, or "too many AI requests" at 20/min per advisor) plus 16 reply_failed WARN and 4 "not a message" ERROR. Clients write "hello??" 3-6 times and hang up (CLIENT_HANGUP, "never answered" in 4 session_over rows).
+- Openers/tics: "hey X, i'm here..." / "you're in the right place" as first line (3 sessions); echo "ok the hermit got you, i can tell".
+- 3 auto_accept WARN "not accepted (try 1)" for one client, minor.
+- Not seen: failed messages, out-of-order, AI statements, flagging.
+Changed (pushed after tests: tsc, vitest 44 ok, mvn exit 0):
+- AiRunner waits up to 25 s (was 5) for a free slot; host-test sets ADVISOR_AI_CONCURRENCY=10, ADVISOR_AI_PER_MINUTE=60.
+- Robot retry after a failed AI call: 1.5 s x 2^n capped 12 s (was 4 s x 2^n capped 40 s).
+- persona.md: timings are yours, never send the client to look it up, never retract; no "i'm here" opener.
+Restart of hosted run: see next entry.

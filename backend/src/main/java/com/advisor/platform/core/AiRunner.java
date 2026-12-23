@@ -75,7 +75,7 @@ public class AiRunner {
         if (prompt.length() > MAX_PROMPT) throw new AiException(413, "prompt too long");
         throttle(advisorId);
         try {
-            if (!slots.tryAcquire(5, TimeUnit.SECONDS)) throw new AiException(429, "the AI is busy, try again");
+            if (!slots.tryAcquire(25, TimeUnit.SECONDS)) throw new AiException(429, "the AI is busy, try again");
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new AiException(503, "interrupted");
@@ -118,7 +118,7 @@ public class AiRunner {
         if (prompt.length() > MAX_PROMPT) throw new AiException(413, "prompt too long");
         throttle(advisorId);
         try {
-            if (!slots.tryAcquire(5, TimeUnit.SECONDS)) throw new AiException(429, "the AI is busy, try again");
+            if (!slots.tryAcquire(25, TimeUnit.SECONDS)) throw new AiException(429, "the AI is busy, try again");
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new AiException(503, "interrupted");
