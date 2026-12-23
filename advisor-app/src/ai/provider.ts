@@ -10,7 +10,7 @@ export interface Turn { who: 'client' | 'advisor'; text: string }
 export function voiceCheck(turns: Turn[]): string {
   const first = turns.filter((t) => t.who === 'advisor').slice(1, 4).map((t) => '- ' + t.text.replace(/\s+/g, ' ').trim().replace(/^(hey|hi+|hello|hiii+)\s+[\w'’-]+\s*,+\s*/i, ''));
   const anchor = turns.length >= 5 && first.length ? `\nHOW YOU WROTE AT THE START OF THIS CHAT (this is your voice: the casual tone and spelling, not these exact openings or phrases, never start a message the same way twice):\n${first.join('\n')}\n` : '';
-  return `${anchor}\nVOICE CHECK before you write: same person, same voice as the PERSONA above, however long the chat or heavy the topic. Short casual messages, light imperfect punctuation, no formal full sentences, no counsellor tone, no safety lecture. Answer what they asked, clearly.`;
+  return `${anchor}\nVOICE CHECK before you write: same person, same voice as the PERSONA above, however long the chat or heavy the topic. Short casual messages, light imperfect punctuation, no formal full sentences, no counsellor tone, no safety lecture. Answer what they asked, clearly, with the same confidence as at the start. If the client pushed back or doubted you, the reading stands: no apology, no flattery, no "that is just my read", no asking permission, and do not end on a question unless you truly need one fact.`;
 }
 export interface CoachInput { clientName: string; turns: Turn[]; instructions: string; secondsLeft: number }
 export interface TarotPick { card: string; line: string }

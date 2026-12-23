@@ -1,4 +1,4 @@
-import { realName, casual, addsNothing, isNudge } from './useAutopilot';
+import { realName, casual, addsNothing, isNudge, PLEASING } from './useAutopilot';
 import { describe, expect, it } from 'vitest';
 import type { Msg } from '../state/types';
 import { SENSITIVE, autoPrompt, isMeta, parseReply, pickShape, unreadOf } from './useAutopilot';
@@ -113,5 +113,14 @@ describe('nudges', () => {
   it('a nudge is not a new question', () => {
     for (const t of ['hello?? still there', 'the timer is literally running', 'ok im done waiting, not paying for silence lol']) expect(isNudge(t)).toBe(true);
     for (const t of ['so is it the distance or is he over it', 'he texts like once a day now. used to be every night']) expect(isNudge(t)).toBe(false);
+  });
+});
+
+describe('people-pleasing habits', () => {
+  it('catches flattery, apology, folding and asking permission', () => {
+    for (const t of ['oh ines, you\'re asking three things at once and i love that', 'you\'re right to question me lol', 'that\'s my read, not proof', 'sorry it felt quiet on my end', 'would you be ok sending that']) expect(PLEASING.test(t)).toBe(true);
+  });
+  it('lets a plain, sure reading through', () => {
+    for (const t of ['she is not mad, she is carrying something heavy', 'no. he is not coming back before the new moon', 'send the text tonight, two lines, nothing more']) expect(PLEASING.test(t)).toBe(false);
   });
 });
