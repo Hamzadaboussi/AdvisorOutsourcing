@@ -46,7 +46,7 @@ public class AvailabilityService {
             String health = adapters.all().stream().map(a -> a.channel() + ":" + a.health()).toList().toString();
             jdbc.sql("INSERT INTO ai_event (ts, source, kind, level, detail) VALUES (:ts, 'SERVER', 'heartbeat', 'INFO', :d)")
                     .param("ts", java.sql.Timestamp.from(clock.instant()))
-                    .param("d", ("reader wanted " + want + ", advisors " + presence.snapshot() + ", channels " + health + ", sessions " + states))
+                    .param("d", ("reader wanted " + want + ", advisors " + presence.snapshot() + ", channels " + health + ", frames from the channel " + adapters.all().stream().map(ChannelAdapter::frameCounts).toList() + ", sessions " + states))
                     .update();
         } catch (RuntimeException e) { /* a heartbeat must never break anything */ }
     }

@@ -84,6 +84,10 @@ public class MockSiteAdapter implements ChannelAdapter {
     public void setTyping(String ext, boolean typing) { send("typing", ext, null, typing, null); }
     public void hangUp(String ext) { send("hangup", ext, null, null, null); }
 
+    private final java.util.concurrent.ConcurrentHashMap<String, Long> counts = new java.util.concurrent.ConcurrentHashMap<>();
+    @Override
+    public java.util.Map<String, Long> frameCounts() { return new java.util.TreeMap<>(counts); }
+
     @Override
     public void setAvailability(String state) {
         availability = state;
@@ -211,7 +215,9 @@ public class MockSiteAdapter implements ChannelAdapter {
                 String json = buf.toString();
                 buf.setLength(0);
                 try {
-                    handle(om.readTree(json));
+                    var tree = om.readTree(json);
+                    counts.merge(tree.path("t").asText("?"), 1L, Long::sum);
+                    handle(tree);
                 } catch (Exception e) {
                     log.warn("bad frame from mock site: {}", e.toString());
                 }

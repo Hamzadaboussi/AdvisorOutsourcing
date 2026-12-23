@@ -20,6 +20,8 @@ public interface ChannelAdapter {
     void hangUp(String externalSessionId);
     /** Tell the channel whether the advisors are available (ONLINE, BUSY, PAUSED or OFFLINE); only ONLINE should receive new requests. */
     default void setAvailability(String state) {}
+    /** How many frames of each kind arrived from the channel since the start, for the audit heartbeat. */
+    default java.util.Map<String, Long> frameCounts() { return java.util.Map.of(); }
     AdapterHealth health();
     /** Ask the channel to report what it shows now: one chat's thread, or (null) everything. Answers arrive through the sink. */
     default void requestSync(String externalSessionId) {}
