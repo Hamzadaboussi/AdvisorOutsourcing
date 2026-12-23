@@ -21,6 +21,6 @@ export const promptOf = (kind: string, shipped?: string): string => current.prom
 export const coachDelaySec = (): number => (current.speed?.coach ?? 1);
 export const advisorWpm = (): number => Math.max(10, Math.min(1000, current.speed?.adv ?? 110));
 export const getPrefs = (): Prefs => current;
-/** The advisor's persona followed by the working style: this is the voice every AI answer is written in. */
+/** The advisor's persona, the skills they read with, then the working style: this is the voice every AI answer is written in. */
 export const voiceOf = (instr: Record<string, { content?: string } | undefined>): string =>
-  [promptOf('persona', instr.persona?.content), promptOf('style', instr.style?.content)].filter(Boolean).join('\n\n');
+  [promptOf('persona', instr.persona?.content), promptOf('skills', instr.skills?.content), promptOf('style', instr.style?.content)].filter(Boolean).join('\n\n');

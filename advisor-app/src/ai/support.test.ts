@@ -61,3 +61,12 @@ describe('voiceCheck', () => {
     expect(late).toContain('- hey love ,,,');
   });
 });
+
+describe('voiceOf', () => {
+  it('writes in the persona, with the skills the advisor reads by, then the style', async () => {
+    const { voiceOf } = await import('./prefs');
+    const v = voiceOf({ persona: { content: 'PERSONA' }, skills: { content: 'SKILLS' }, style: { content: 'STYLE' } });
+    expect(v.indexOf('PERSONA')).toBeLessThan(v.indexOf('SKILLS'));
+    expect(v.indexOf('SKILLS')).toBeLessThan(v.indexOf('STYLE'));
+  });
+});
