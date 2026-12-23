@@ -1,4 +1,4 @@
-import { useAutoAccept } from './ai/useAutoAccept';
+import { useAutoAccept, useAutoNotes } from './ai/useAutoAccept';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Actions } from './actions';
 import { ScriptedProvider } from './ai/scripted';
@@ -58,6 +58,7 @@ function Workspace({ token, onFail }: { token: string; onFail: (m: string) => vo
   const ended = Object.values(st.sessions).filter((x) => x.state === 'ENDED').length;
 
   useAutoAccept(st, actions);
+  useAutoNotes(st, actions);
   const reload = () => { backend.stats().then(setStats).catch(() => {}); backend.history().then(setHistory).catch(() => {}); };
   useEffect(() => { if (st.me) reload(); }, [st.me, ended]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (view.type !== 'dash') return; const t = setInterval(reload, 30_000); return () => clearInterval(t); }, [view.type]); // eslint-disable-line react-hooks/exhaustive-deps
