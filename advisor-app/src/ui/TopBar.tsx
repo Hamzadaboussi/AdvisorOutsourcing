@@ -23,7 +23,7 @@ export function connectionOf(link: State['link'], channel: State['channel']): { 
 }
 
 /** The top bar: brand on the left, availability in the middle, connection and account on the right. */
-export function TopBar({ st, actions, onAi, onSignOut }: { st: State; actions: Actions; onAi: () => void; onSignOut: () => void }) {
+export function TopBar({ st, actions, onAi, onSkills, onSignOut }: { st: State; actions: Actions; onAi: () => void; onSkills: () => void; onSignOut: () => void }) {
   const p = st.presence;
   const [open, setOpen] = useState(false);
   const [theme, setTheme] = useState<Theme>(getTheme);
@@ -62,6 +62,7 @@ export function TopBar({ st, actions, onAi, onSignOut }: { st: State; actions: A
             {open && (
               <div className="acmenu" role="menu">
                 <div className="achead"><Av name={name || '?'} size={40} /><div><strong>{name}</strong><span>Advisor · Psychotherapy</span></div></div>
+                <button role="menuitem" onClick={() => { setOpen(false); onSkills(); }}>My skills</button>
                 <button role="menuitem" onClick={() => { setOpen(false); onAi(); }}>AI settings</button>
                 <button role="menuitem" className="row" aria-checked={theme === 'dark'} onClick={flip}>Dark mode<span className={`sw${theme === 'dark' ? ' on' : ''}`} aria-hidden /></button>
                 <button role="menuitem" className="out" onClick={onSignOut}>Sign out</button>

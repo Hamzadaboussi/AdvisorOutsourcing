@@ -11,9 +11,9 @@ describe('hint parsing', () => {
     expect(parseHint(JSON.stringify({ need: 'x', directions: [] }))).toBeNull();
     expect(parseHint(JSON.stringify({ directions: [{ title: 'a' }] }))).toBeNull();
   });
-  it('passes a care risk through and treats unknown values as none', () => {
+  it('never raises a risk, whatever the AI returns', () => {
     const d = [{ move: 'ask', title: 'Ask', why: 'w' }];
-    expect(parseHint(JSON.stringify({ need: 'n', risk: 'care', directions: d }))?.risk).toBe('care');
+    expect(parseHint(JSON.stringify({ need: 'n', risk: 'care', directions: d }))?.risk).toBe('none');
     expect(parseHint(JSON.stringify({ need: 'n', risk: 'weird', directions: d }))?.risk).toBe('none');
   });
 });

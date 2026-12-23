@@ -7,7 +7,7 @@ import { Av, HANG, SENDI, SPARK, Ticks, colOf, hhmm, mmss } from './avatar';
 import { useNow } from './hooks';
 import { Drawer } from './Drawer';
 import { SessionSummary } from './Summary';
-import { CareCard, CheckStrip, RecapBar, Suggestions, WrapUp } from './Support';
+import { RecapBar, Suggestions, WrapUp } from './Support';
 import { useCoach } from '../ai/useCoach';
 import { STAGES } from '../ai/coach';
 import type { WrapDraft } from '../ai/support';
@@ -285,13 +285,8 @@ export function ChatPane({ st, s, actions, draft, setDraft, ai, onBack, duel, pa
           {s.state === 'OVER' && <button className="btn accent" onClick={() => { startWrap(); setEnding(true); }}>Write your note</button>}</div>
       ) : (
         <>
-        {hint.risk === 'care' && hint.dangerMsg && !auto.on
-          ? <CareCard name={name1} said={hint.dangerMsg.text} level="care" onAsk={(q) => setDraft(q)} onSupervisor={() => void actions.alertSupervisor(s.id, hint.dangerMsg!.text)} onDismiss={hint.dismissDanger} />
-          : <>
-            {hint.risk === 'check' && hint.dangerMsg && <CheckStrip text={hint.dangerMsg.text} name={name1} onClose={hint.dismissDanger} onUse={(q) => setDraft(q)} />}
             {!auto.on && <Suggestions hint={hint.hint} name={name1} pick={hint.pick} onPick={(m, t, d) => { hint.choose(m, t); if (d) { setDraft(d); } setComposerNote(t); taRef.current?.focus(); }}
               auto={hint.auto} setAuto={hint.setAuto} busy={hint.busy} stale={hint.stale} error={hint.error} onGenerate={(a) => void hint.generate(a)} inputRef={askRef} />}
-          </>}
 
         {pulled && <div className="cardask"><button className="mchip" onClick={cardHelp}>Ideas for {pulled}</button>{cardIdeas.map((x) => <button key={x} className="mchip" onClick={() => { setDraft(x); setComposerNote('Is this about ' + name1 + ', and do you mean it?'); }}>{x}</button>)}</div>}
         {composerNote && <p className="cnote" role="status">{hint.pick ? <><b>{hint.pick}.</b> Edit it so it is yours, then send.</> : composerNote}</p>}

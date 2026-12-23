@@ -14,6 +14,7 @@ import { RequestAlert } from './ui/RequestAlert';
 import { Toasts } from './ui/Toasts';
 import { TopBar } from './ui/TopBar';
 import { AiSettings } from './ui/AiSettings';
+import { SkillsDialog } from './ui/SkillsDialog';
 import { setPrefs } from './ai/prefs';
 
 // served by the backend in a hosted setup (same origin, so no CORS and no mixed content); the dev server points at localhost
@@ -50,6 +51,7 @@ function Workspace({ token, onFail }: { token: string; onFail: (m: string) => vo
   const [history, setHistory] = useState<HistClient[]>([]);
   const [q, setQ] = useState('');
   const [aiSet, setAiSet] = useState(false);
+  const [skillsOpen, setSkillsOpen] = useState(false);
   const [panel, setPanel] = useState<'queue' | 'chat'>('queue');
   const liveList = ranked(st).filter((x) => x.state === 'ACTIVE');
   const ended = Object.values(st.sessions).filter((x) => x.state === 'ENDED').length;
@@ -90,7 +92,7 @@ function Workspace({ token, onFail }: { token: string; onFail: (m: string) => vo
 
   return (
     <div id="app" data-panel={panel} data-pres={st.presence.toLowerCase()}>
-      <TopBar st={st} actions={actions} onAi={() => setAiSet(true)} onSignOut={signOut} />
+      <TopBar st={st} actions={actions} onAi={() => setAiSet(true)} onSkills={() => setSkillsOpen(true)} onSignOut={signOut} />
       <aside id="side" aria-label="Chats">
         <div className="sh">
           <input className="search" type="search" placeholder="Search clients" aria-label="Search clients" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -113,6 +115,7 @@ function Workspace({ token, onFail }: { token: string; onFail: (m: string) => vo
         <button data-p="queue" onClick={() => setPanel('queue')}>Chats{waiting > 0 && <span className="badge">{waiting}</span>}</button>
         <button data-p="chat" onClick={() => setPanel('chat')}>Open view</button>
       </nav>
+      {skillsOpen && <SkillsDialog onClose={() => setSkillsOpen(false)} />}
       {aiSet && <AiSettings st={st} actions={actions} onClose={() => setAiSet(false)} />}
       <RequestAlert st={st} actions={actions} store={store} />
       <Toasts st={st} store={store} />

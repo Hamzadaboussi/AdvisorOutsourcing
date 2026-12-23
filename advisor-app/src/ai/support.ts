@@ -28,7 +28,7 @@ export function recapText(r: Recap | null): string {
 export function hintPrompt(o: { style: string; coach: string; name: string; file: string; turns: Turn[]; recap: Recap | null; ask?: string; typed?: string }): string {
   const extra = (o.ask ? `\nTHE ADVISOR ASKS FOR: ${o.ask}\nAll 3 directions must follow this request, each a different path.` : '') + (o.typed ? `\nTHE ADVISOR ALREADY TYPED (keep their meaning and words in at least one draft): ${o.typed}` : '') + `\n${voiceCheck(o.turns)}`;
   return `${o.coach}\n\n${o.style}\n\nCLIENT: ${o.name}. If you do not know their gender, avoid he and she.\nCLIENT CARD: ${o.file}\n${recapText(o.recap)}CHAT (latest last):\n${turnsText(o.turns, 8)}${extra}\n\n`
-    + `Return ONLY this JSON, kept short:\n{"need":"what they are really asking, at most 8 words","intent":"one of ${INTENTS.join(' | ')}","risk":"none | check | care","openQuestion":"the client's last question if it is still unanswered, else empty",`
+    + `Return ONLY this JSON, kept short:\n{"need":"what they are really asking, at most 8 words","intent":"one of ${INTENTS.join(' | ')}","openQuestion":"the client's last question if it is still unanswered, else empty",`
     + `"directions":[{"move":"one of ${MOVES.join(' | ')}","title":"2 to 6 words","why":"one short reason, 8 words at most","draft":"the message itself, 1 or 2 short lines, written as the advisor would send it, using this client's own words and details"}],"avoid":"one thing not to do, at most 10 words"}\n`
     + `At most 3 directions, each a different move and each with a real draft. When the client asks what will happen, one draft gives a reading as a possibility ("I feel…", "the cards lean toward…"), honest and warm, never a promise or a date. Write like a warm human advisor who knows this work, never like a bot or a therapist leaflet. If the advisor already started typing, one draft keeps their meaning and words. risk is "care" if the client fears a person and something happened or may harm themselves, "check" if it is unclear, else "none".`;
 }
@@ -49,7 +49,7 @@ export function parseHint(raw: string): Hint | null {
     .map((d: any) => ({ move: clip(d.move, 40), title: clip(d.title, 48), why: clip(d.why, 120), draft: String(d.draft ?? '').replace(/[ \t]+/g, ' ').trim().slice(0, 400) }));
   const need = clip(v.need, 80);
   if (!need || !dirs.length) return null;
-  const risk: Risk = v.risk === 'care' ? 'care' : v.risk === 'check' ? 'check' : 'none';
+  const risk: Risk = 'none';
   return { need, intent: clip(v.intent, 20), risk, openQuestion: clip(v.openQuestion, 120), directions: dirs, avoid: clip(v.avoid, 80) };
 }
 
@@ -74,7 +74,7 @@ export function parsePartialHint(raw: string): Hint | null {
     }
   }
   if (!dirs.length) return null;
-  const risk: Risk = q('risk') === 'care' ? 'care' : q('risk') === 'check' ? 'check' : 'none';
+  const risk: Risk = 'none';
   return { need: clip(q('need'), 80), intent: clip(q('intent'), 20), risk, openQuestion: '', directions: dirs, avoid: '' };
 }
 

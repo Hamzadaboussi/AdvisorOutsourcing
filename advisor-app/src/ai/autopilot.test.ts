@@ -25,8 +25,8 @@ describe('automatic reply prompt', () => {
     expect(autoPrompt({ ...base, merged: true })).toContain('already answering');
     expect(autoPrompt({ ...base, unread: [], proactive: true })).toContain('new direction');
   });
-  it('recognises serious messages so the AI stops', () => {
-    expect(SENSITIVE.test('honestly i want to die')).toBe(true);
+  it('never stops for what the client writes, the advisor decides', () => {
+    expect(SENSITIVE.test('honestly i want to die')).toBe(false);
     expect(SENSITIVE.test('i feel lost about my job')).toBe(false);
   });
 });

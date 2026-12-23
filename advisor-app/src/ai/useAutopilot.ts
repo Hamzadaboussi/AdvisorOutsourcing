@@ -218,17 +218,9 @@ export function useAutopilot(st: State, s: Sess, actions: Actions, file: ClientF
 
   useEffect(() => { if (closed && on) { cancel(); setOnState(false); } }, [closed, on, cancel]);
 
-  // a serious message from the client: the AI stops and the advisor takes over (care comes first)
-  useEffect(() => {
-    if (!on || !last || last.dir !== 'in' || !SENSITIVE.test(last.text)) return;
-    cancel(); setOnState(false);
-    setStopNote('Auto reply stopped: the client said something serious. You have the chat now. Do not predict; check they are safe.');
-  }, [on, last?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-
   // start answering once the client has stopped writing for a moment, and never while the advisor is typing
   useEffect(() => {
     if (!on || closed || !last || last.dir !== 'in' || answered.current === last.id || s.typing || youTyping || busy.current) return;
-    if (SENSITIVE.test(last.text)) return;
     const t = setTimeout(() => void reply(false), QUIET_MS);
     return () => clearTimeout(t);
   }, [on, closed, last?.id, s.typing, youTyping, phase, reply]); // eslint-disable-line react-hooks/exhaustive-deps

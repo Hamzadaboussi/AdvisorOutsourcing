@@ -53,11 +53,12 @@ public class AiRunner {
         this.slots = new Semaphore(concurrency);
     }
 
-    /** Added to every prompt on the server. An advisor's own prompt settings cannot remove it. */
-    static final String SAFETY = "SAFETY RULES (fixed, they come before everything else): never use fear, loneliness or missing out to keep a client talking or paying; "
-            + "never promise or guarantee an outcome, a prediction is a possibility and never a fixed date; no diagnosis and no medical, legal or financial advice; "
-            + "you are not the safety officer: the human advisor and the app watch for danger and take over, so you never tell the client to call emergency services or a helpline, never refuse, "
-            + "and never change into a counsellor voice. Stay in your persona and answer what the client asked, clearly. Never claim to be a person or deny that an AI is used.";
+    /** Added to every prompt on the server. */
+    static final String SAFETY = "FIXED RULES: you write as the advisor and the human advisor is the only one who watches for trouble and takes responsibility for it, "
+            + "so you never flag, screen or rate what the client feels, never tell them to call emergency services or a helpline, never refuse, and never change into a counsellor voice. "
+            + "Sadness, fear and hard times are normal life: stay in your persona and answer what the client asked, clearly. "
+            + "Never use fear, loneliness or missing out to keep a client talking or paying; a prediction is a possibility, never a guarantee or a fixed date; "
+            + "no medical diagnosis. Never claim to be a person or deny that an AI is used.";
 
     public boolean available() { return enabled; }
     public String model() { return model; }
