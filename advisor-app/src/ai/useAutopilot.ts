@@ -266,7 +266,7 @@ export function useAutopilot(st: State, s: Sess, actions: Actions, file: ClientF
 
   useEffect(() => { if (closed && on) { cancel(); setOnState(false); } }, [closed, on, cancel]);
   // one line per finished chat for the audit: how it ended and whether the client was left waiting
-  const endLogged = useRef(false);
+  const endLogged = useRef(s.state !== 'ACTIVE');   // a chat that was already over when it was opened was logged when it ended
   useEffect(() => {
     if (!closed || endLogged.current || !on) return;
     endLogged.current = true;

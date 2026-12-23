@@ -35,7 +35,10 @@ setInterval(async () => {
     try {
       const sw = r.page.locator('.pseg button').nth(1);       // Online / Busy / Resume
       if (!(await sw.isVisible({ timeout: 3000 }))) throw new Error('status switch not found');
-      if ((await sw.getAttribute('aria-pressed')) !== 'true') { await sw.click({ timeout: 5000 }); log(`${r.name} was not online, set online again`); }
+      if ((await sw.getAttribute('aria-pressed')) !== 'true' && !/busy/i.test((await sw.textContent()) ?? '')) {
+        const seen = await r.page.locator('.pseg button').evaluateAll((bs) => bs.map((b) => b.textContent + ':' + b.getAttribute('aria-pressed')).join(' '));
+        await sw.click({ timeout: 5000 }); log(`${r.name} was not online (${seen}), set online again`);
+      }
     } catch (e) {
       log(`${r.name} lost (${String(e).slice(0, 120)}), starting again`);
       try { await r.ctx.close(); } catch {}
