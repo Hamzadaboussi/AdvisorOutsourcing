@@ -85,14 +85,11 @@ function Workspace({ token, onFail }: { token: string; onFail: (m: string) => vo
   const pick = (id: string) => { store.dispatch({ type: 'select', id }); setView({ type: 'session', id }); setPanel('chat'); };
   const signOut = () => { sessionStorage.removeItem('advisor_token'); localStorage.removeItem('advisor_token'); location.reload(); };
   const live = liveList.length;
-  const conn = st.channel;
   const waiting = st.offers.length;
   useEffect(() => { document.title = `${st.presence} · Psychotherapy Advisor desk`; }, [st.presence]);
 
   return (
     <div id="app" data-panel={panel} data-pres={st.presence.toLowerCase()}>
-      {st.link !== 'live' && <div className="linkbar">{st.link === 'connecting' ? 'Connecting to the platform…' : 'Connection to the platform lost. Reconnecting… what you write is kept.'}</div>}
-      {st.link === 'live' && conn !== 'LIVE' && <div className="linkbar">{conn === 'RECOVERING' ? 'Reconnecting to the marketplace… your chats are kept.' : 'The marketplace is not connected. New requests cannot arrive until it is back.'}</div>}
       <TopBar st={st} actions={actions} onAi={() => setAiSet(true)} onSignOut={signOut} />
       <aside id="side" aria-label="Chats">
         <div className="sh">

@@ -6,6 +6,7 @@ import type { Msg, Sess, State } from '../state/types';
 import { Av, HANG, SENDI, SPARK, Ticks, colOf, hhmm, mmss } from './avatar';
 import { useNow } from './hooks';
 import { Drawer } from './Drawer';
+import { SessionSummary } from './Summary';
 import { CareCard, CheckStrip, RecapBar, Suggestions, WrapUp } from './Support';
 import { useCoach } from '../ai/useCoach';
 import { STAGES } from '../ai/coach';
@@ -91,8 +92,11 @@ export function ChatPane({ st, s, actions, draft, setDraft, ai, onBack, duel, pa
   // scroll only the message list (never the page around it), so the layout stays still
   useLayoutEffect(() => { const t = taRef.current; if (!t) return; t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, Math.round(window.innerHeight * 0.3)) + 'px'; }, [draft]);
   const toEnd = () => { const el = msgsRef.current; if (el) el.scrollTop = el.scrollHeight; };
+  // a closed chat opens on its summary, not at the last message
+  useEffect(() => { if (!closed) return; atBottom.current = false; const el = msgsRef.current; if (el) el.scrollTop = 0; }, [closed, s.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const lastOut = useRef(0);
   useLayoutEffect(() => {
+    if (closed) return; // a closed chat stays on its summary
     const last = s.messages[s.messages.length - 1];
     const mine = !!last && last.dir === 'out';
     if (mine && s.messages.length !== lastOut.current) atBottom.current = true; // what you send always brings you to the end
@@ -167,6 +171,9 @@ export function ChatPane({ st, s, actions, draft, setDraft, ai, onBack, duel, pa
 
   const thread = s.messages.filter((m) => m.dir !== 'sys');
   const items = s.messages;
+  const histSess = past?.sessions.find((x) => x.id === s.id);
+  const lastTs = thread.length ? Date.parse(thread[thread.length - 1].ts) : Date.parse(s.startedAt);
+  const durSec = Math.max(0, Math.round((Math.min(Date.parse(s.endAt), lastTs) - Date.parse(s.startedAt)) / 1000));
 
   const lastReal = [...s.messages].reverse().find((m) => m.dir !== 'sys');
   const waitingSince = !closed && lastReal?.dir === 'in' ? Date.parse(lastReal.ts) : 0;
@@ -228,13 +235,15 @@ export function ChatPane({ st, s, actions, draft, setDraft, ai, onBack, duel, pa
       )}
 
       <div className="msgs" ref={msgsRef} onScroll={scrolled}>
-        {closed ? <div className="sep">Session with {name1} closed · {hhmm(s.startedAt)}. The conversation is not shown here.</div> : <>
-        <div className="sep new">New paid session · {hhmm(s.startedAt)}</div>
+        {closed && <SessionSummary name={name1} messages={thread} durSec={durSec} mood={noteMood || histSess?.mood || ''} note={histSess?.note || ''}
+          facts={file.facts} told={(mem.recap?.told ?? []).map((t) => t.body)} reminder={mem.recap?.ask?.body ?? ''} />}
+        <div className="sep new">{closed ? `Session closed · ${hhmm(s.startedAt)}` : `New paid session · ${hhmm(s.startedAt)}`}</div>
+        {closed && items.length === 0 && <p className="small muted histnote">No messages were kept for this session.</p>}
         {items.map((m, i) => {
           if (m.dir === 'sys') return <div key={m.id} className="sep">{m.text}</div>;
           const nx = items.slice(i + 1).find((x) => x.dir !== 'sys');
           return <Bubble key={m.id} m={m} tail={!nx || nx.dir !== m.dir} />;
-        })}</>}
+        })}
         <div className={`typrow${s.typing ? ' on' : ''}`}><div><div className="b in tail"><div className="dots" aria-label="Typing"><span /><span /><span /></div></div></div></div>
         <div ref={endRef} />
       </div>
@@ -272,7 +281,8 @@ export function ChatPane({ st, s, actions, draft, setDraft, ai, onBack, duel, pa
       {st.channel !== 'LIVE' && !closed && <p className="offnote">The marketplace connection is {st.channel === 'DOWN' ? 'down' : 'unstable'}. What you write is held and sent in order when it is back.</p>}
 
       {closed ? (
-        <p className="offnote">The session is closed. {s.state === 'OVER' && <button className="btn accent" onClick={() => { startWrap(); setEnding(true); }}>Write your note</button>}</p>
+        <div className="closedbar"><span><b>Session closed</b>{s.state === 'OVER' ? ' · write your note to finish' : ' · this chat is read-only'}</span>
+          {s.state === 'OVER' && <button className="btn accent" onClick={() => { startWrap(); setEnding(true); }}>Write your note</button>}</div>
       ) : (
         <>
         {hint.risk === 'care' && hint.dangerMsg && !auto.on
@@ -310,19 +320,25 @@ export function ChatPane({ st, s, actions, draft, setDraft, ai, onBack, duel, pa
 
       {ending && (
         <div className="alertbg" role="dialog" aria-modal="true" aria-labelledby="end-h">
-          <div className="acard" style={{ ['--cc' as string]: colOf(s.clientName) }}>
-            <h2 id="end-h">{s.state === 'OVER' ? (left <= 0 ? 'Time is up' : `${name1} hung up`) : `End session with ${name1}?`}</h2>
-            <div className="muted">{mmss(Math.min(s.packMs, Math.max(0, now - Date.parse(s.startedAt))))} of {mmss(s.packMs)} · {thread.length} messages</div>
-            <div className="endf">
-              {!closed && <><label htmlFor="endmsg">Closing message</label><textarea id="endmsg" rows={3} value={closing} onChange={(e) => setClosing(e.target.value)} />
-                <label className="chk"><input type="checkbox" checked={sendClosing} onChange={(e) => setSendClosing(e.target.checked)} /> Send it before ending</label></>}
+          <div className="ecard" style={{ ['--cc' as string]: colOf(s.clientName) }}>
+            <header className="ehead">
+              <Av name={s.clientName} size={40} />
+              <div>
+                <h2 id="end-h">{s.state === 'OVER' ? (left <= 0 ? 'Time is up' : `${name1} hung up`) : `End session with ${name1}?`}</h2>
+                <p className="muted">{mmss(Math.min(s.packMs, Math.max(0, now - Date.parse(s.startedAt))))} of {mmss(s.packMs)} · {thread.length} messages</p>
+              </div>
+            </header>
+            <div className="ebody endf">
+              {!closed && <section className="fld"><label htmlFor="endmsg">Closing message</label><textarea id="endmsg" rows={2} value={closing} onChange={(e) => setClosing(e.target.value)} />
+                <label className="chk"><input type="checkbox" checked={sendClosing} onChange={(e) => setSendClosing(e.target.checked)} /> Send it before ending</label></section>}
               <WrapUp name={name1} draft={wrap} loading={wrapBusy} consent={wrapConsent} setConsent={setWrapConsent} value={wrapVal} onChange={setWrapVal} />
-              <div className="moods" role="group" aria-label="How did the client leave?">{['Relieved', 'Hopeful', 'Unsure', 'Worried', 'Upset'].map((m) => <button key={m} type="button" className={`mchip${noteMood === m ? ' on' : ''}`} aria-pressed={noteMood === m} onClick={() => setNoteMood(noteMood === m ? '' : m)}>{m}</button>)}</div>
+              <section className="fld"><label>How did {name1} leave?</label>
+                <div className="moods" role="group" aria-label="How did the client leave?">{['Relieved', 'Hopeful', 'Unsure', 'Worried', 'Upset'].map((m) => <button key={m} type="button" className={`mchip${noteMood === m ? ' on' : ''}`} aria-pressed={noteMood === m} onClick={() => setNoteMood(noteMood === m ? '' : m)}>{m}</button>)}</div></section>
             </div>
-            <div className="btns">
-              <button className="btn accent big" onClick={() => void finish()}>{closed ? 'Save note and finish' : 'End session'}</button>
+            <footer className="efoot">
               {!closed && <button className="btn" onClick={() => setEnding(false)}>Keep chatting</button>}
-            </div>
+              <button className={`btn ${closed ? 'brand' : 'accent'}`} onClick={() => void finish()}>{closed ? 'Save note and finish' : 'End session'}</button>
+            </footer>
           </div>
         </div>
       )}

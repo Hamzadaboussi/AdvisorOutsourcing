@@ -115,7 +115,7 @@ export function Dashboard({ st, actions, stats, name }: { st: State; actions: Ac
           {stats?.conversionPct != null && (stats.conversionPct >= CONVT ? <div className="st good">{OKI}{stats.conversionPct - CONVT} points above target</div> : <div className="st warn">{WARNI}{CONVT - stats.conversionPct} points below target</div>)}
           <div className="small muted">Chats that led to a repeat or longer session, last 30 days · target {CONVT}%</div></div>
         <div className="dcard kpi"><h3>Minutes worked, last 7 days</h3><div className="v"><span>{wm.toLocaleString()}</span><small> min</small></div>
-          {wm >= WEEKT ? <div className="st good">{OKI}Target reached</div> : <div className="st warn">{WARNI}{(WEEKT - wm).toLocaleString()} min short of {WEEKT.toLocaleString()}</div>}
+          {wm >= WEEKT ? <div className="st good">{OKI}Target reached</div> : wm === 0 ? <div className="st muted">Weekly target {WEEKT.toLocaleString()} min</div> : <div className="st warn">{WARNI}{(WEEKT - wm).toLocaleString()} min to reach {WEEKT.toLocaleString()}</div>}
           <div className="small muted">{stats?.weekSessions ?? 0} sessions · {pct}% of target</div></div>
         <div className="dcard kpi"><h3>This week’s target</h3><div className="v"><span>{wm.toLocaleString()}</span><small> / {WEEKT.toLocaleString()} min</small></div>
           <div className="prog"><i style={{ width: `${pct}%` }} /></div><div className="small muted">{Math.max(0, WEEKT - wm).toLocaleString()} min to go</div></div>

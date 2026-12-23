@@ -6,6 +6,7 @@ import type { HistClient } from '../net/backend';
 import type { Sess } from '../state/types';
 import { Av, colOf, hhmm, mmss } from './avatar';
 import { FileTab } from './Drawer';
+import { SessionSummary } from './Summary';
 
 export const histDate = (iso: string | null): string => {
   if (!iso) return '';
@@ -34,10 +35,9 @@ export function History({ h, advisorId, actions, onBack }: { h: HistClient; advi
       <div className="msgs">
         {[...h.sessions].reverse().map((x) => (
           <div key={x.id} className="hsess">
-            <div className="hcard">
-              <div className="hrow"><b>{histDate(x.startedAt)}{x.startedAt ? ` · ${hhmm(x.startedAt)}` : ''}</b><span className="mono">{mmss(x.durSec * 1000)}</span>{x.mood && <span className="mood">{x.mood}</span>}</div>
-              <p>{x.note || <span className="muted">No note</span>}</p>
-            </div>
+            <div className="hdate">{histDate(x.startedAt)}{x.startedAt ? ` · ${hhmm(x.startedAt)}` : ''}</div>
+            <SessionSummary name={h.client.split(' ')[0]} messages={x.messages} durSec={x.durSec} mood={x.mood} note={x.note}
+              facts={x.id === h.sessions[0]?.id ? file.facts : []} told={[]} reminder="" />
             {x.messages.length === 0 && <p className="small muted histnote">No messages were recorded for this session.</p>}
             {x.messages.map((m, i) => {
               const nx = x.messages[i + 1];
