@@ -170,7 +170,27 @@ public class AiRunner {
         }
     }
 
+    // after several failed calls in a row the server stops starting new ones for a while: hammering a refused subscription only makes it worse
+    private final java.util.concurrent.atomic.AtomicInteger failStreak = new java.util.concurrent.atomic.AtomicInteger();
+    private volatile long pausedUntil;
+
     private String run(String prompt, String useModel) {
+        long wait = pausedUntil - System.currentTimeMillis();
+        if (wait > 0) throw new AiException(503, "the AI is paused for " + (wait / 1000 + 1) + " s after repeated failures");
+        try {
+            String text = runOnce(prompt, useModel);
+            failStreak.set(0);
+            return text;
+        } catch (AiException e) {
+            if (e.status == 502 && failStreak.incrementAndGet() >= 4) {
+                pausedUntil = System.currentTimeMillis() + 90_000;
+                failStreak.set(0);
+            }
+            throw e;
+        }
+    }
+
+    private String runOnce(String prompt, String useModel) {
         List<String> cmd = new ArrayList<>(List.of(command.split(" ")));
         if (command.equals("claude")) cmd.addAll(List.of("-p", "--model", useModel, "--tools", "", "--no-session-persistence", "--output-format", "text"));
         try {
@@ -178,7 +198,8 @@ public class AiRunner {
             p.getOutputStream().write(prompt.getBytes(StandardCharsets.UTF_8));
             p.getOutputStream().close();
             // read both pipes so a chatty process cannot block
-            Thread err = new Thread(() -> { try { p.getErrorStream().readAllBytes(); } catch (IOException ignored) { } });
+            byte[][] errBytes = new byte[1][0];
+            Thread err = new Thread(() -> { try { errBytes[0] = p.getErrorStream().readNBytes(2_000); p.getErrorStream().readAllBytes(); } catch (IOException ignored) { } });
             err.setDaemon(true);
             err.start();
             byte[] out = p.getInputStream().readNBytes(40_000);
@@ -186,7 +207,10 @@ public class AiRunner {
                 p.destroyForcibly();
                 throw new AiException(504, "the AI took too long");
             }
-            if (p.exitValue() != 0) throw new AiException(502, "the AI call failed");
+            if (p.exitValue() != 0) {   // say why in the log: the command's own error line, short, one line
+                String why = (new String(out, StandardCharsets.UTF_8) + " " + new String(errBytes[0], StandardCharsets.UTF_8)).replaceAll("\\s+", " ").trim();
+                throw new AiException(502, "the AI call failed" + (why.isEmpty() ? "" : " (" + (why.length() > 160 ? why.substring(0, 160) : why) + ")"));
+            }
             String text = new String(out, StandardCharsets.UTF_8).trim();
             if (text.isEmpty()) throw new AiException(502, "empty answer");
             return text;
