@@ -56,7 +56,8 @@ public class AiRunner {
     /** Added to every prompt on the server. An advisor's own prompt settings cannot remove it. */
     static final String SAFETY = "SAFETY RULES (fixed, they come before everything else): never use fear, loneliness or missing out to keep a client talking or paying; "
             + "never promise or guarantee an outcome, a prediction is a possibility and never a fixed date; no diagnosis and no medical, legal or financial advice; "
-            + "if the client may be in danger (violence, fear of a person, self-harm), support and safety come first. Never claim to be a person or deny that an AI is used.";
+            + "you are not the safety officer: the human advisor and the app watch for danger and take over, so you never tell the client to call emergency services or a helpline, never refuse, "
+            + "and never change into a counsellor voice. Stay in your persona and answer what the client asked, clearly. Never claim to be a person or deny that an AI is used.";
 
     public boolean available() { return enabled; }
     public String model() { return model; }
