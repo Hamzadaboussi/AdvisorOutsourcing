@@ -44,7 +44,7 @@ export function TopBar({ st, actions, onAi, onSignOut }: { st: State; actions: A
   return (
     <div id="topwrap">
       <header id="top" data-pres={p.toLowerCase()}>
-        <div className="tbl"><Brand /></div>
+        <div className="tbl"><Brand dark /></div>
         <div className="tbc">
           <div className="pseg" role="group" aria-label="Availability" title={HINT[p]}>
             {seg('offline', 'Offline', () => actions.setPresence('OFFLINE'))}

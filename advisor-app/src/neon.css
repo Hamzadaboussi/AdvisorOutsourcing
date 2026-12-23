@@ -27,9 +27,7 @@ body{font:14px/1.45 var(--font);-webkit-font-smoothing:antialiased}
 #topwrap{grid-column:1/-1;position:relative;z-index:30;background:var(--side)}
 #topwrap #top{position:relative;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:16px;padding:0 20px;min-height:58px;
   background:var(--side);color:var(--ink);border-bottom:1px solid var(--rule);box-shadow:var(--sh1)}
-#topwrap #top::before{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:var(--stat,#9AA3AD);transition:background .3s}
-#topwrap #top[data-pres=online]{--stat:var(--neon)}#topwrap #top[data-pres=busy]{--stat:#F08A24}
-#topwrap #top[data-pres=paused]{--stat:#E0A23B}#topwrap #top[data-pres=offline]{--stat:#9AA3AD}
+
 #top .tbl{justify-self:start;min-width:0}#top .tbc{justify-self:center}
 #top .tbr{justify-self:end;display:flex;align-items:center;gap:12px}
 #top .brand,#top .brand b{color:var(--ink)}#top .brand small{color:var(--muted)}
@@ -138,3 +136,32 @@ body{font:14px/1.45 var(--font);-webkit-font-smoothing:antialiased}
   .ph .clock small,.ph .autotog span{display:none}
 }
 .offnote{color:var(--muted);background:transparent}
+
+/* ---------- status colour: the whole top bar and the dashboard status card wear it ---------- */
+:root{--st-online:#0B8F6A;--st-busy:#C2410C;--st-paused:#B7791F;--st-offline:#5B6770}
+:root[data-theme="dark"]{--st-online:#0A7A5A;--st-busy:#A8380A;--st-paused:#946213;--st-offline:#3A424A}
+#topwrap #top{background:var(--sb,var(--st-offline));color:#fff;border-bottom:0;box-shadow:var(--sh2);transition:background .3s}
+#topwrap #top[data-pres=online]{--sb:var(--st-online)}#topwrap #top[data-pres=busy]{--sb:var(--st-busy)}
+#topwrap #top[data-pres=paused]{--sb:var(--st-paused)}#topwrap #top[data-pres=offline]{--sb:var(--st-offline)}
+#top .brand,#top .brand b{color:#fff}#top .brand small{color:rgba(255,255,255,.8)}
+#topwrap .pseg{background:rgba(0,0,0,.22);border-color:transparent}
+#topwrap .pseg button{color:rgba(255,255,255,.88)}
+#topwrap .pseg button:hover{color:#fff}
+#topwrap .pseg button.on{background:#fff;color:#0F1720;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.pseg .d{background:rgba(255,255,255,.6)}
+.pseg button.on .d{background:#9AA3AD}
+.pseg button.on .d.online{background:#0B8F6A;box-shadow:0 0 0 3px rgba(11,143,106,.25)}
+.pseg button.on .d.pause{background:#B7791F}
+#top .conn{background:rgba(255,255,255,.16);border-color:transparent;color:#fff}
+#top .conn i{background:#fff}
+#top .conn.warn{background:#fff;color:#8A5A00}#top .conn.warn i{background:#B7791F}
+#top .conn.bad{background:#fff;color:#B42318}#top .conn.bad i{background:#B42318}
+#topwrap .acbtn{background:rgba(255,255,255,.16);border-color:transparent;color:#fff;box-shadow:none}
+#topwrap .acbtn:hover{background:rgba(255,255,255,.26)}
+.dcard.go.p-online,.dcard.go.p-busy,.dcard.go.p-paused,.dcard.go.p-offline{color:#fff;border-color:transparent;border-left-width:1px;box-shadow:var(--sh2)}
+.dcard.go.p-online{background:var(--st-online)}.dcard.go.p-busy{background:var(--st-busy)}
+.dcard.go.p-paused{background:var(--st-paused)}.dcard.go.p-offline{background:var(--st-offline)}
+.dcard.go .muted,.dcard.go .small,.dcard.go .aistat{color:rgba(255,255,255,.88)}
+.dcard.go .dot{background:#fff}
+.dcard.go .btn{background:#fff;color:#0F1720;border-color:transparent}
+.dcard.go .btn.brand{background:#fff;color:#0B6B50}
