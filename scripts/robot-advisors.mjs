@@ -48,11 +48,18 @@ for (const n of NAMES) { try { robots.push(await start(browser, n)); } catch (e)
 // if the reader stays offline there for 40 seconds, every robot signs in again from a clean browser.
 const MOCK = process.env.MOCK_URL || 'http://localhost:4000';
 let offlineChecks = 0;
-let resigning = false;   // while robots sign in again, the other checks wait (two pages of one account would answer twice)
+let resigning = false;
+let lastReport = 0;   // while robots sign in again, the other checks wait (two pages of one account would answer twice)
 setInterval(async () => {
   try {
     const st = await (await fetch(MOCK + '/api/state')).json();
     offlineChecks = st.avail === 'ONLINE' ? 0 : offlineChecks + 1;
+    // once a minute the state of the marketplace goes into the audit log, through the first robot's own sign-in
+    if (Date.now() - lastReport > 60_000 && robots[0] && !resigning) {
+      lastReport = Date.now();
+      const detail = `reader ${st.avail}, platform link ${st.agentConnected}, stats ${JSON.stringify(st.stats)}, auto-spawn ${st.chaos?.autoSpawn} every ${st.chaos?.autoEveryMs}ms, sessions ${(st.sessions ?? []).map((x) => x.state).join(',') || 'none'}`;
+      await robots[0].page.evaluate(async (d) => { await fetch('/me/ai/audit', { method: 'POST', headers: { authorization: 'Bearer ' + sessionStorage.getItem('advisor_token'), 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'marketplace_state', detail: d, level: 'INFO' }) }); }, detail).catch(() => {});
+    }
     if (offlineChecks >= 2 && !resigning) {
       offlineChecks = 0; resigning = true;
       log(`the reader is ${st.avail} on the marketplace although robots should be online: signing every robot in again`);
