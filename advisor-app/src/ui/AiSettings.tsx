@@ -9,6 +9,8 @@ const L: Record<string, [string, string]> = {
   skills: ['Skills', 'The 8 ways the advisor reads (intuition, tarot, astrology, numerology, Human Design, runes, energy and soul work, shadow and ritual) and when to use each.'],
   style: ['Writing style', 'Shared by the hint and Help me say it.'],
   studio: ['Help me say it', 'How the three angles are written. Use {{name}} for the client first name.'],
+  seer: ['Robot advisor character', 'The character sheet the automatic reply writes as: who he is, how he listens and speaks. A person, not a script.'],
+  modes: ['Robot advisor tools', 'The sheets for numerology, personality reading, past-life regression, tarot and runes. Only the ones that fit the chat are used.'],
   coach: ['Hint', 'What the client is really asking and up to three directions.'],
 };
 

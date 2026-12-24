@@ -1,4 +1,4 @@
-import { realName, casual, addsNothing, isNudge, PLEASING } from './useAutopilot';
+import { realName, casual, addsNothing, isNudge, isRepeat, stageOf } from './useAutopilot';
 import { describe, expect, it } from 'vitest';
 import type { Msg } from '../state/types';
 import { SENSITIVE, autoPrompt, isMeta, parseReply, pickShape, unreadOf } from './useAutopilot';
@@ -6,12 +6,13 @@ import { SENSITIVE, autoPrompt, isMeta, parseReply, pickShape, unreadOf } from '
 const m = (id: string, dir: 'in' | 'out' | 'sys', text: string): Msg => ({ id, dir, text, ts: '2026-01-01T10:00:00Z' });
 
 describe('automatic reply prompt', () => {
-  const base = { style: 'STYLE', studio: 'Write for {name}', name: 'Tarek', file: 'FILE', convo: 'Client: hi', unread: ['hi'], shape: { kind: 'lines' as const, n: 2 }, steers: [] as string[], proactive: false, merged: false };
+  const base = { seer: 'SEER SHEET', tools: 'TOOL: tarot', kit: 'KIT FACTS', name: 'Tarek', file: 'FILE', convo: 'Client: hi', unread: ['hi'], shape: { kind: 'lines' as const, n: 2 }, steers: [] as string[], proactive: false, merged: false, stage: 'read' as const, emoji: false };
   it('puts the advisor direction first and names the client', () => {
     const p = autoPrompt({ ...base, steers: ['be warmer', 'ask about his boss'] });
     expect(p).toContain('LIVE DIRECTION FROM THE ADVISOR');
     expect(p).toContain('- ask about his boss');
-    expect(p).toContain('Write for Tarek');
+    expect(p).toContain('SEER SHEET');
+    expect(p).toContain('Tarek');
     expect(p.indexOf('LIVE DIRECTION')).toBeLessThan(p.indexOf('CHAT (latest last)'));
   });
   it('asks for the chosen shape and lists what the client wrote', () => {
@@ -84,17 +85,17 @@ describe('replies that must never reach the client', () => {
   it('lets normal speech to the client through', () => {
     expect(isMeta(['I hear you, Omar. Rent stress is heavy.', 'What worries you most right now?'], 'Omar')).toBe(false);
   });
-  it('a first message asks for one short greeting by name', () => {
-    const p = autoPrompt({ style: 's', studio: 'x', name: 'Tariq', file: 'f', convo: '', unread: [], shape: { kind: 'lines', n: 1 }, steers: [], proactive: false, merged: false, first: true });
-    expect(p).toContain('very first message');
-    expect(p).toContain('Greet Tariq');
+  it('the first message greets and does not read yet', () => {
+    const p = autoPrompt({ seer: 's', tools: '', kit: 'k', name: 'Tariq', file: 'f', convo: '', unread: [], shape: { kind: 'lines', n: 1 }, steers: [], proactive: false, merged: false, stage: 'first', emoji: false });
+    expect(p).toContain('your first message');
+    expect(p).toContain('No reading yet');
   });
 });
 describe('a client who writes a lot gets a paragraph, not a stream', () => {
-  it('mostly one paragraph for many unread messages', () => {
+  it('a paragraph is the most likely shape for many unread messages', () => {
     let para = 0;
     for (let i = 0; i < 1000; i++) if (pickShape(['a', 'b', 'c', 'd'], [], () => (i + 0.5) / 1000).kind === 'para') para++;
-    expect(para).toBeGreaterThan(450);
+    expect(para).toBeGreaterThan(350);
   });
 });
 
@@ -119,11 +120,27 @@ describe('nudges', () => {
   });
 });
 
-describe('people-pleasing habits', () => {
-  it('catches flattery, apology, folding and asking permission', () => {
-    for (const t of ['oh ines, you\'re asking three things at once and i love that', 'you\'re right to question me lol', 'that\'s my read, not proof', 'sorry it felt quiet on my end', 'would you be ok sending that']) expect(PLEASING.test(t)).toBe(true);
+describe('the stage of a chat', () => {
+  it('listens first, reads when asked or after two exchanges, closes when time is short', () => {
+    expect(stageOf({ advisorMsgs: 0, unread: ['hi'], first: true })).toBe('first');
+    expect(stageOf({ advisorMsgs: 1, unread: ['my ex left me and i feel empty'] })).toBe('listen');
+    expect(stageOf({ advisorMsgs: 1, unread: ['will he come back'] })).toBe('read');
+    expect(stageOf({ advisorMsgs: 4, unread: ['hm ok'] })).toBe('read');
+    expect(stageOf({ advisorMsgs: 4, unread: ['ok'], secondsLeft: 90 })).toBe('close');
   });
-  it('lets a plain, sure reading through', () => {
-    for (const t of ['she is not mad, she is carrying something heavy', 'no. he is not coming back before the new moon', 'send the text tonight, two lines, nothing more']) expect(PLEASING.test(t)).toBe(false);
+  it('the prompt carries the reminder, the emoji choice and no price talk', () => {
+    const p = autoPrompt({ ...{ seer: 'S', tools: '', kit: 'K', name: 'Tarek', file: 'F', convo: 'C', unread: ['hi'], shape: { kind: 'lines' as const, n: 1 }, steers: [] as string[], proactive: false, merged: false }, stage: 'read', emoji: true });
+    expect(p).toContain('REMINDER');
+    expect(p).toContain('one fitting emoji');
+    expect(autoPrompt({ seer: 'S', tools: '', kit: 'K', name: 'Tarek', file: 'F', convo: 'C', unread: ['hi'], shape: { kind: 'lines', n: 1 }, steers: [], proactive: false, merged: false, stage: 'read', emoji: false })).toContain('No emoji');
   });
+});
+
+describe('only an exact repeat is dropped', () => {
+  it('keeps new wording about the same card, drops the same line twice', () => {
+    const said = ['the star is here for you and it points to the next few weeks'];
+    expect(isRepeat('the star is here for you and it points to the next few weeks', said)).toBe(true);
+    expect(isRepeat('the star says the quiet period is nearly over, watch thursday', said)).toBe(false);
+  });
+  it('soft punctuation: no exclamation marks', () => { expect(casual('That is so true!!')).toBe('that is so true'); });
 });

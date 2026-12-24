@@ -23,9 +23,9 @@ import org.springframework.stereotype.Component;
 @Component
 public class InstructionSeeder {
     private static final Logger log = LoggerFactory.getLogger(InstructionSeeder.class);
-    private static final String[] KINDS = {"style", "persona", "skills", "studio", "coach", "client", "temper_easy", "temper_skeptical", "temper_hard", "ping"};
+    private static final String[] KINDS = {"style", "persona", "skills", "studio", "coach", "seer", "modes", "client", "temper_easy", "temper_skeptical", "temper_hard", "ping"};
     /** Kinds whose shipped text changed on purpose (the human-leads redesign: no hooks, no confident predictions). */
-    static final List<String> REWRITTEN = List.of("style", "persona", "skills", "studio", "coach");
+    static final List<String> REWRITTEN = List.of("style", "persona", "skills", "studio", "coach", "seer", "modes");
     private final JdbcClient jdbc;
     private final Clock clock;
     private final ObjectMapper json = new ObjectMapper();

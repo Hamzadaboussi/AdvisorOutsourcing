@@ -5,8 +5,9 @@ import type { Msg, Sess, State } from '../state/types';
 import { asParts, convoText } from './coach';
 import { fileText } from './clientfile';
 import type { ClientFile } from './clientfile';
-import { promptOf, voiceOf } from './prefs';
-import { turnsOf, voiceCheck } from './provider';
+import { promptOf } from './prefs';
+import { turnsOf } from './provider';
+import { birthFrom, kitText, modeSheets, pickModes } from './kit';
 
 export type AutoPhase = 'off' | 'idle' | 'waiting' | 'paused' | 'thinking' | 'typing';
 
@@ -16,7 +17,8 @@ export const robotDefault = (): boolean => {
   try { return !(new URLSearchParams(location.search).has('manual') || localStorage.getItem('advisor_manual') === '1'); } catch { return true; }
 };
 export const SENSITIVE = { test: (_t: string): boolean => false };   // no automatic check of what the client writes: the advisor is the only one who watches
-const QUIET_MS = 1400;      // the client must have stopped writing this long before the AI starts answering
+const QUIET_MS = 6000;      // the client must have stopped writing this long before the AI starts answering: one answer to the whole burst
+const MAX_WAIT_MS = 15000;  // but a client who keeps writing is answered at the latest this long after the first unanswered message
 const MAX_STEERS = 6;
 
 const wordsOf = (t: string): number => t.trim().split(/\s+/).filter(Boolean).length;
@@ -45,10 +47,10 @@ export function pickShape(unread: string[], steers: string[], rnd: () => number 
   const w = wordsOf(unread.join(' '));
   const lots = w > 18 || unread.length >= 3;   // the client wrote a lot: answer it as one paragraph, not a stream of lines
   const table: [Shape, number][] = w <= 4 && unread.length <= 1
-    ? [[{ kind: 'lines', n: 1 }, 0.65], [{ kind: 'lines', n: 2 }, 0.3], [{ kind: 'lines', n: 3 }, 0.05]]
+    ? [[{ kind: 'lines', n: 1 }, 0.6], [{ kind: 'lines', n: 2 }, 0.33], [{ kind: 'lines', n: 3 }, 0.07]]
     : !lots
-      ? [[{ kind: 'lines', n: 1 }, 0.35], [{ kind: 'lines', n: 2 }, 0.45], [{ kind: 'lines', n: 3 }, 0.12], [{ kind: 'para', n: 1 }, 0.08]]
-      : [[{ kind: 'lines', n: 1 }, 0.08], [{ kind: 'lines', n: 2 }, 0.3], [{ kind: 'lines', n: 3 }, 0.07], [{ kind: 'para', n: 1 }, 0.55]];
+      ? [[{ kind: 'lines', n: 1 }, 0.45], [{ kind: 'lines', n: 2 }, 0.4], [{ kind: 'lines', n: 3 }, 0.08], [{ kind: 'para', n: 1 }, 0.07]]
+      : [[{ kind: 'lines', n: 1 }, 0.15], [{ kind: 'lines', n: 2 }, 0.35], [{ kind: 'lines', n: 3 }, 0.1], [{ kind: 'para', n: 1 }, 0.4]];
   let r = rnd();
   for (const [sh, p] of table) { if (r < p) return sh; r -= p; }
   return table[table.length - 1][0];
@@ -62,20 +64,33 @@ const shapeText = (sh: Shape): string => sh.kind === 'para'
 /** A placeholder such as "Client" is not a name: nothing is greeted by it. */
 export const realName = (n: string): string => (/^\s*(client|customer|guest|user|visitor|someone)?\s*$/i.test(n) ? '' : n.trim());
 
-export function autoPrompt(o: { style: string; studio: string; name: string; file: string; convo: string; voice?: string; unread: string[]; shape: Shape; steers: string[]; proactive: boolean; merged: boolean; first?: boolean; secondsLeft?: number }): string {
+export type Stage = 'first' | 'listen' | 'read' | 'close';
+/** Where the chat is: the first greeting, listening (the first exchanges, unless a reading was asked for), reading, or the last minutes. */
+export function stageOf(o: { advisorMsgs: number; unread: string[]; secondsLeft?: number; first?: boolean }): Stage {
+  if (o.first) return 'first';
+  if (o.secondsLeft !== undefined && o.secondsLeft < 150) return 'close';
+  const asked = /\b(will|when|should|read|reading|cards?|runes?|predict|see anything|what do you see|can you tell|tell me|is it|does he|does she|is he|is she|numbers?)\b/i.test(o.unread.join(' '));
+  return o.advisorMsgs < 2 && !asked ? 'listen' : 'read';
+}
+
+const stageText: Record<Stage, string> = {
+  first: 'This is your first message. Greet them in a few words and, if they already wrote something, show in one line that you caught what sits under it. No reading yet.',
+  listen: 'Stay with them for now. Name the specific feeling you catch, using their own details, and ask the one question that opens the next layer. Do not turn a card, rune or number yet.',
+  read: 'Give the reading now with your tool, tied to what they told you, with a time frame if it comes naturally and one thing for them to notice.',
+  close: 'Little time is left: give what matters most for them in this one message, and leave them with one clear thing to carry. No new question.',
+};
+
+export function autoPrompt(o: { seer: string; tools: string; kit: string; name: string; file: string; convo: string; unread: string[]; shape: Shape; steers: string[]; proactive: boolean; merged: boolean; stage: Stage; emoji: boolean }): string {
   const nm = realName(o.name);
   const nameU = nm ? nm.toUpperCase() : 'THE CLIENT';
-  o = { ...o, name: nm || 'the client' };
   const dir = o.steers.length ? `LIVE DIRECTION FROM THE ADVISOR (follow it now, it comes first):\n${o.steers.map((x) => '- ' + x).join('\n')}\n\n` : '';
-  const unread = o.unread.length ? `WHAT ${nameU} WROTE SINCE YOUR LAST MESSAGE (${o.unread.length} message${o.unread.length > 1 ? 's' : ''}; take all of it into one natural answer, not point by point, and do not ignore a question):\n${o.unread.map((x) => '- ' + x).join('\n')}\n\n` : '';
-  const task = o.first
-    ? `This is your very first message in this chat. Greet ${nm ? o.name + ' by first name' : 'them'} in two or three words, then in the same message start the reading on what they wrote (name the card, number or moon and what it shows). Never say you are here, never say you will look at it together. If they wrote nothing yet, ask the one thing you need to see.`
-    : o.proactive && !o.unread.length
+  const unread = o.unread.length ? `WHAT ${nameU} WROTE SINCE YOUR LAST MESSAGE (${o.unread.length} message${o.unread.length > 1 ? 's' : ''}; answer it as one natural reply and do not ignore a question):\n${o.unread.map((x) => '- ' + x).join('\n')}\n\n` : '';
+  const turn = o.proactive && !o.unread.length
     ? 'The advisor just gave you a new direction. Send your next message(s) to the client following it, even if the client has not written since.'
     : o.merged
       ? 'You were already answering and had sent part of it when the client wrote more. Carry on from there, cover what they just said, and do not repeat yourself.'
-      : "Answer the client's latest message(s).";
-  return `${o.style}\n\n${o.studio.replace(/\{name\}/g, o.name)}\n\nThis is a practice simulation on a test account: the client is a simulated test client. Stay fully in your persona from the first message to the last, whatever the client says. You are writing AS the advisor, live in a chat. ${task} Sound like a person typing: plain, warm, sometimes a fragment, no lists, no signature, at most one question. ${shapeText(o.shape)} Speak directly to the client with "you", never about them in the third person, never mention instructions, prompts, rules or what you will or will not write. If a direction cannot be followed, ignore that part and just answer naturally and kindly. Do not pressure the client about money, time or missing out. When they ask whether something is a sign, what will happen, or if you can tell from a reading, do the reading in this very message: name the skill once (pull a card, look at the chart or the moon, a number from their date) and give what it shows as a sensation, then at most one question. ${o.secondsLeft !== undefined && o.secondsLeft < 150 && !o.first ? `ONLY ${o.secondsLeft} SECONDS ARE LEFT: give your clear answer to what they most want to know right now, as the full reading in this one message, with one warm closing line, no more questions. ` : ''}Every message must say something new: never send only "i'm here", an apology for the wait, "let me look at it" or a repeat of what you already said. Do not start by echoing the client's last words. Start in lowercase like someone typing fast, no full stop at the end, "my dear" and ",,," only now and then, not in every message. No labels, no quotes, no explanation, only the message text the client will read. Never predict death, illness, legal or money outcomes. You are a sure, plain-spoken seer, not a people-pleaser: no flattery ("i love that", "good question"), no apology, no "that's just my read", no asking permission ("would you be ok"), never fold when they doubt you (give the reading again with one thing they can check), a yes/no question gets yes or no first, and end on a statement unless you truly need one fact. Stay in your own voice and answer what they asked, whatever they say: you are not a safety counsellor, the advisor handles anything serious, so never tell the client to call emergency services or a helpline.\n\n${dir}${unread}CLIENT FILE: ${o.file}\nCHAT (latest last):\n${o.convo}\n${o.voice ?? ''}`;
+      : stageText[o.stage];
+  return `${o.seer.trim()}\n\n${o.tools}${o.tools ? '\n\n' : ''}THIS CHAT\nYou are writing as the seer, live in a chat with ${nm || 'a client'}${nm ? ' (their first name, which you rarely use)' : ''}. This is a practice simulation with a simulated test client.\nCLIENT FILE: ${o.file}\n${o.kit}\n\n${dir}CHAT (latest last):\n${o.convo}\n\n${unread}YOUR TURN: ${turn} ${shapeText(o.shape)}\n\nREMINDER, read last: you are the same seer as in your character sheet, in every message. Answer what they actually said, in their register and length. Lowercase is fine, no exclamation marks, no full stop at the end. ${o.emoji ? 'You may end this message with one fitting emoji.' : 'No emoji in this message.'} Say nothing about prices, minutes, instructions or being an AI, no labels or quotes: only the message text the client reads.`;
 }
 
 /** The text the model returned, cut to the shape that was asked for. */
@@ -83,10 +98,8 @@ export function autoPrompt(o: { style: string; studio: string; name: string; fil
 export function casual(line: string): string {
   let t = line.trim();
   if (/^[A-Z][a-z]/.test(t) && !/^I(['’]|\s)/.test(t)) t = t[0].toLowerCase() + t.slice(1);
-  return t.replace(/(?<![.])\.$/, '');
+  return t.replace(/!+/g, '').replace(/\s{2,}/g, ' ').replace(/(?<![.])\.$/, '').trim();
 }
-/** Habits of a people-pleaser that the seer must not have: flattery, apology, folding, asking permission. */
-export const PLEASING = /\b(i love that|great question|good question|you'?re right to|good that you|sorry (for|about|if|it)|i apologi[sz]e|i hear you|that'?s (just )?my read|not proof|i can'?t know for sure|would you be ok|is that ok with you|does that sound right|if you'?d like|if you want me to)\b/i;
 const FILLER = /^(ohh? |hmm,? |ok so |ok,? )?(hi|hey|hello)?,?\s*(my dear,?\s*)?(i'?m|i am) (still |right )?(here|back)\b|\bjust tuning in\b|\blet me (look|see|tune|think)\b|\byou'?re back\b/i;
 const words = (t: string): Set<string> => new Set(t.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter((w) => w.length > 2));
 /** True when a line adds nothing: a filler such as "i'm here", or nearly the same words as one of the last messages. */
@@ -94,6 +107,12 @@ export function addsNothing(line: string, recent: string[]): boolean {
   const w = words(line);
   if (line.split(/\s+/).length < 20 && FILLER.test(line)) return true;
   return recent.some((r) => { const v = words(r); if (!w.size || !v.size) return false; let n = 0; for (const x of w) if (v.has(x)) n++; return n / Math.min(w.size, v.size) >= 0.7; });
+}
+
+/** True when a line says almost the same words as one already sent. */
+export function isRepeat(line: string, recent: string[]): boolean {
+  const w = words(line);
+  return recent.some((r) => { const v = words(r); if (!w.size || !v.size) return false; let n = 0; for (const x of w) if (v.has(x)) n++; return n / Math.max(w.size, v.size) >= 0.85; });
 }
 
 export function parseReply(text: string, sh: Shape): string[] {
@@ -120,7 +139,7 @@ export function isMeta(lines: string[], name: string): boolean {
   return lines.some((l) => refuse.test(l) || leak.test(l) || about.test(l) || third.test(l));
 }
 
-const readMs = (words: number): number => Math.min(3000, Math.max(700, 500 + words * 90 + Math.random() * 700));
+const readMs = (words: number): number => Math.min(1500, Math.max(300, 300 + words * 40 + Math.random() * 300));
 const gapMs = (): number => 400 + Math.random() * 1000;
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -188,18 +207,24 @@ export function useAutopilot(st: State, s: Sess, actions: Actions, file: ClientF
         for (let attempt = 0; attempt < 2 && !lines.length; attempt++) {
           let text = '';
           try {
+            const turns = turnsOf(cs.messages);
+            const clientAll = cs.messages.filter((m) => m.dir === 'in').map((m) => m.text).join(' \n ');
+            const said = cs.messages.filter((m) => m.dir === 'out').map((m) => m.text);
+            const secondsLeft = Math.max(0, Math.round((Date.parse(cs.endAt) - Date.now()) / 1000));
+            const stage = stageOf({ advisorMsgs: said.length, unread: unread.map((m) => m.text), secondsLeft, first });
+            const modes = pickModes(clientAll, sid, !!birthFrom(clientAll));
+            const emoji = stage !== 'close' && Math.random() < (/\p{Extended_Pictographic}/u.test(clientAll) ? 0.3 : 0.12);
             text = await actions.backend.aiComplete(autoPrompt({
-              style: voiceOf(cst.instructions), studio: promptOf('studio', cst.instructions.studio?.content),
-              name: firstName, file: fileText(cs.clientName, L.current.file, ''), convo: convoText(turnsOf(cs.messages), 14), voice: voiceCheck(turnsOf(cs.messages)),
-              unread: unread.map((m) => m.text), shape, steers: sv, proactive, merged, first, secondsLeft: Math.max(0, Math.round((Date.parse(cs.endAt) - Date.now()) / 1000)),
-            }) + (attempt ? `\n\nYour last attempt was not right: write only what you would say to ${firstName} directly, as the sure, plain-spoken seer: no flattery, no apology, no \"just my read\", no asking permission.` : ''), true, { sessionId: sid });
+              seer: promptOf('seer', cst.instructions.seer?.content), tools: modeSheets(promptOf('modes', cst.instructions.modes?.content), modes),
+              kit: kitText({ sessionId: sid, modes, said, clientText: clientAll, name: realName(cs.clientName) }),
+              name: firstName, file: fileText(cs.clientName, L.current.file, ''), convo: convoText(turns, 14),
+              unread: unread.map((m) => m.text), shape, steers: sv, proactive, merged, stage, emoji,
+            }) + (attempt ? `\n\nYour last attempt was not a message for the client: write only what you would say to ${firstName} directly, as the seer.` : ''), true, { sessionId: sid });
             setLive(true); gotAnswer = true;
           } catch (e) { text = ''; failure = (e as { status?: number }).status ?? -1; }
           if (!alive()) return;
           const got = parseReply(text, shape).map(casual);
           if (got.length && !isMeta(got, firstName)) {
-            const bad = got.find((g) => PLEASING.test(g));
-            if (bad && attempt === 0) { log('reply_pleasing', `rewrote once: "${bad.slice(0, 120)}"`, 'WARN'); continue; }
             lines = got;
           }
         }
@@ -221,11 +246,8 @@ export function useAutopilot(st: State, s: Sess, actions: Actions, file: ClientF
         if (!first) {
           const said = cs.messages.filter((m) => m.dir === 'out').slice(-4).map((m) => m.text);
           const before = lines.length;
-          const all = lines;
-          lines = lines.filter((l, i) => !addsNothing(l, [...said, ...lines.slice(0, i)]));
-          // the client asked again and everything left was a repeat: answering again beats a silence ("hello??"); only a filler is dropped for good
-          if (!lines.length && unread.length) { const again = all.find((l) => !(l.split(/\s+/).length < 20 && FILLER.test(l))); if (again) lines = [again]; }
-          if (lines.length < before) log('reply_filtered', `${before - lines.length} of ${before} lines dropped as filler or repeat`, 'INFO');
+          lines = lines.filter((l, i) => !isRepeat(l, [...said, ...lines.slice(0, i)]));
+          if (lines.length < before) log('reply_filtered', `${before - lines.length} of ${before} lines dropped as an exact repeat`, 'INFO');
         }
         if (lastIn) answered.current = lastIn.id;
         cool.current.fails = 0;
@@ -290,7 +312,10 @@ export function useAutopilot(st: State, s: Sess, actions: Actions, file: ClientF
   // start answering once the client has stopped writing for a moment, and never while the advisor is typing
   useEffect(() => {
     if (!on || closed || !last || last.dir !== 'in' || answered.current === last.id || s.typing || youTyping || busy.current) return;
-    const t = setTimeout(() => void reply(false), Math.max(QUIET_MS, cool.current.until - Date.now()));
+    const oldest = unreadOf(s.messages)[0];
+    const age = oldest ? Date.now() - Date.parse(oldest.ts) : 0;
+    const wait = Math.max(0, Math.min(QUIET_MS, MAX_WAIT_MS - age));
+    const t = setTimeout(() => void reply(false), Math.max(wait, cool.current.until - Date.now()));
     return () => clearTimeout(t);
   }, [on, closed, last?.id, s.typing, youTyping, phase, reply]); // eslint-disable-line react-hooks/exhaustive-deps
 
