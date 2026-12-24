@@ -5,6 +5,8 @@ import type { Prefs } from '../net/backend';
 import type { State } from '../state/types';
 
 const L: Record<string, [string, string]> = {
+  persona: ['Persona', 'Who the advisor is and how the advisor listens, reads and stays human.'],
+  skills: ['Skills', 'The psychic crafts: sensing, tarot, numerology, personality, past life, runes, astrology.'],
   style: ['Writing style', 'Shared by the studio, the coach and the suggestions.'],
   studio: ['AI studio', 'What to say. Use {{name}} for the client first name.'],
   coach: ['Coach', 'Next move, mood, draft and ideas.'],

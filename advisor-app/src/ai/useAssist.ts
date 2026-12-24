@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Actions } from '../actions';
 import type { Sess, State } from '../state/types';
-import { coachDelaySec, promptOf } from './prefs';
+import { coachDelaySec, promptOf, voiceOf } from './prefs';
 import { SECS, STAGES, asParts, coachPrompt, isQ, parseCoach, studioPrompt } from './coach';
 import type { CoachState } from './coach';
 import { fileText } from './clientfile';
@@ -47,7 +47,7 @@ export function useCoach(st: State, s: Sess, actions: Actions, ai: AIProvider, f
     try {
       if (mode !== 'script' && Date.now() >= blockedUntil.current) {
         try {
-          const raw = await actions.backend.aiComplete(coachPrompt(promptOf('style', cst.instructions.style?.content), promptOf('coach', cst.instructions.coach?.content), fileText(cs.clientName, cf, ch), turns));
+          const raw = await actions.backend.aiComplete(coachPrompt(voiceOf(cst.instructions), promptOf('coach', cst.instructions.coach?.content), fileText(cs.clientName, cf, ch), turns));
           const parsed = parseCoach(raw, n);
           if (!parsed) throw Object.assign(new Error('shape'), { status: 502 });
           setOut(parsed); setMode('live'); setError(''); seen.current = n;
@@ -99,7 +99,7 @@ export function useStudio(st: State, s: Sess, actions: Actions, ai: AIProvider, 
     let text = '';
     try {
       try {
-        text = (await actions.backend.aiComplete(studioPrompt({ style: promptOf('style', st.instructions.style?.content), studio: promptOf('studio', st.instructions.studio?.content), name: s.clientName.split(' ')[0], file: fileText(s.clientName, file, hint), turns: tt, history, latest: latest?.text ?? '', task, question: q, len }))).trim();
+        text = (await actions.backend.aiComplete(studioPrompt({ style: voiceOf(st.instructions), studio: promptOf('studio', st.instructions.studio?.content), name: s.clientName.split(' ')[0], file: fileText(s.clientName, file, hint), turns: tt, history, latest: latest?.text ?? '', task, question: q, len }))).trim();
         if (!q) text = asParts(text);
       } catch { text = ''; }
       if (!text) {

@@ -16,6 +16,10 @@ export function setPrefs(p: Prefs): void {
   SECS.splice(0, SECS.length, ...(wanted.length ? wanted : defaultSections()));
 }
 
+type Instr = Record<string, { content?: string } | undefined>;
+/** Who the advisor is, what the advisor knows and how the advisor writes: one voice for the suggestions, the studio and the auto reply. */
+export const voiceOf = (instr: Instr): string =>
+  [promptOf('persona', instr.persona?.content), promptOf('skills', instr.skills?.content), promptOf('style', instr.style?.content)].filter(Boolean).join('\n\n');
 export const promptOf = (kind: string, shipped?: string): string => current.prompts?.[kind]?.trim() || shipped || '';
 /** Seconds the coach waits after the last message; 0 = only when asked. */
 export const coachDelaySec = (): number => (current.speed?.coach ?? 1);
