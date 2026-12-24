@@ -79,7 +79,7 @@ jobs:
       - name: Build
         run: bash scripts/build-all.sh
       - name: Start
-        env: { CHROME_PATH: /usr/bin/google-chrome, HEADLESS: "true", ADVISOR_AI_CONCURRENCY: "10", ADVISOR_AI_PER_MINUTE: "60" }
+        env: { CHROME_PATH: /usr/bin/google-chrome, HEADLESS: "true", ADVISOR_AI_CONCURRENCY: "10", ADVISOR_AI_PER_MINUTE: "120" }
         run: |
           bash scripts/start-all.sh
           nohup node scripts/gateway.mjs > .run/gateway.log 2>&1 &

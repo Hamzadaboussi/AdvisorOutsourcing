@@ -73,13 +73,14 @@ public class AiRunner {
         if (!enabled) throw new AiException(503, "the AI is not connected on this server");
         if (prompt == null || prompt.isBlank()) throw new AiException(400, "empty prompt");
         if (prompt.length() > MAX_PROMPT) throw new AiException(413, "prompt too long");
-        throttle(advisorId);
+        checkPaused();
         try {
             if (!slots.tryAcquire(25, TimeUnit.SECONDS)) throw new AiException(429, "the AI is busy, try again");
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new AiException(503, "interrupted");
         }
+        try { throttle(advisorId); } catch (RuntimeException e) { slots.release(); throw e; }
         try {
             return run(SAFETY + "\n\n" + prompt, fast ? fastModel : model);
         } finally {
@@ -116,13 +117,14 @@ public class AiRunner {
         if (!enabled) throw new AiException(503, "the AI is not connected on this server");
         if (prompt == null || prompt.isBlank()) throw new AiException(400, "empty prompt");
         if (prompt.length() > MAX_PROMPT) throw new AiException(413, "prompt too long");
-        throttle(advisorId);
+        checkPaused();
         try {
             if (!slots.tryAcquire(25, TimeUnit.SECONDS)) throw new AiException(429, "the AI is busy, try again");
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new AiException(503, "interrupted");
         }
+        try { throttle(advisorId); } catch (RuntimeException e) { slots.release(); throw e; }
         try {
             List<String> cmd = new ArrayList<>(List.of(command.split(" ")));
             if (command.equals("claude")) cmd.addAll(List.of("-p", "--model", fast ? fastModel : model, "--tools", "", "--no-session-persistence",
@@ -158,6 +160,12 @@ public class AiRunner {
         } finally {
             slots.release();
         }
+    }
+
+    /** A call refused while the AI is paused must not use up the advisor's per-minute quota, or the quota never empties. */
+    private void checkPaused() {
+        long wait = pausedUntil - System.currentTimeMillis();
+        if (wait > 0) throw new AiException(503, "the AI is paused for " + (wait / 1000 + 1) + " s after repeated failures");
     }
 
     private void throttle(String advisorId) {

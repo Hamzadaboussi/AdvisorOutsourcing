@@ -31,3 +31,13 @@ Changed (tsc 0, vitest 44 ok, mvn exit 0): first message no longer says "i'm her
 Not changed: 502/429 outage (backend, backoff added earlier in c3e2a01), wait length. Needs Hamza: the AI subscription is the bottleneck.
 
 Change pushed 23:42 UTC. Hosted run restarted 22:38 UTC with 4 chats still active (waited one 3-min check).
+
+## 2026-12-24 03:40 UTC (audit 3)
+Sessions read: 60+ since 23:48 (all of them finished or stuck). No transcripts to read: 0 advisor messages in any of them, so nothing to judge on style. The hosted run (started 22:38) ended on time at 01:38 and nothing was running since.
+Satisfaction: none can be judged. About 25 sessions reached the client with 4 unanswered messages and ran out of time, the rest ended ACCEPT_FAILED (944 session_over rows, 0 sent).
+Psychic job: not measurable, he said nothing from 23:40 to 01:38.
+Main finding: total outage of replies for 2 hours. 1,400+ reply_failed (429), 480+ (503), 3,000+ ai_call WARN "429 too many AI requests". Cause found in AiRunner: the per-minute counter was charged BEFORE the pause check and the slot wait, so calls refused instantly (AI paused after failures, or no slot in 25 s) still used up the advisor's 60/min. The robots retried, refilled the counter, and the 429 never cleared (self-feeding loop).
+Anomalies: s-758d5d79 ACTIVE and s-acd3db61 OVER left open; 2 sessions with 0 client messages but 90+ warnings.
+Changed (tsc 0, vitest 44 ok, mvn exit 0): AiRunner checks the pause first, takes a slot, and only then counts the call against the minute quota; host-test per-minute limit 60 -> 120.
+Not changed: persona/prompts (nothing to judge). Needs Hamza: if 503/502 persist after this, the AI subscription itself is refusing calls.
+Hosted run restarted right after the push (no run was alive, no session active).
