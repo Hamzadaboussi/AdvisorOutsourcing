@@ -6,6 +6,7 @@ import { Brand } from './Brand';
 import { applyTheme, getTheme } from './theme';
 import type { Theme } from './theme';
 
+const NAME: Record<string, string> = { OFFLINE: 'Offline', ONLINE: 'Online', BUSY: 'Busy', PAUSED: 'Paused' };
 const HINT: Record<string, string> = {
   OFFLINE: 'You are not receiving requests',
   ONLINE: 'Taking requests, each one rings full screen',
@@ -44,7 +45,7 @@ export function TopBar({ st, actions, onAi, onSkills, onSignOut }: { st: State; 
   return (
     <div id="topwrap">
       <header id="top" data-pres={p.toLowerCase()}>
-        <div className="tbl"><Brand dark /></div>
+        <div className="tbl"><Brand dark /><div className="tstat" role="status"><span className="pd" /><span className="tt"><b>{NAME[p]}</b><small>{HINT[p]}</small></span></div></div>
         <div className="tbc">
           <div className="pseg" role="group" aria-label="Availability" title={HINT[p]}>
             {seg('offline', 'Offline', () => actions.setPresence('OFFLINE'))}
