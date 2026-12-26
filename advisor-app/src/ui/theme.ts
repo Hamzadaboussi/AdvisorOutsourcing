@@ -12,6 +12,8 @@ const hasChoice = (): boolean => { try { return !!localStorage.getItem(KEY); } c
 /** Sets the look. Only a choice made in the app is remembered; following the device is not stored. */
 export const applyTheme = (t: Theme, remember = true): void => {
   document.documentElement.setAttribute('data-theme', t);
+  // "only" tells the phone's browser not to force its own dark mode over the page (it turned light into a broken dark)
+  document.querySelector('meta[name="color-scheme"]')?.setAttribute('content', t === 'dark' ? 'only dark' : 'only light');
   if (!remember) return;
   try { localStorage.setItem(KEY, t); } catch { /* private mode: the choice just is not remembered */ }
 };

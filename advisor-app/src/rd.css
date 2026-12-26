@@ -1,6 +1,6 @@
-:root{color-scheme:light;--fog:#F1F0ED;--paper:#fff;--mist:#E5E3DE;--ink:#1B1C1B;--ink2:#383A38;--soft:#4C4E4C;--hair:#DAD7D0;--line:#8B877F;--gold:#EDBE74;--foil:#8F5F18;--deep:#1B1C1B;--onink:#F1F0ED;--danger:#A32A1C;--outbg:#1B1C1B;--outfg:#F1F0ED;--wall:#E9E7E2;--gwash:#F7E9CF;
+:root{color-scheme:only light;--fog:#F1F0ED;--paper:#fff;--mist:#E5E3DE;--ink:#1B1C1B;--ink2:#383A38;--soft:#4C4E4C;--hair:#DAD7D0;--line:#8B877F;--gold:#EDBE74;--foil:#8F5F18;--deep:#1B1C1B;--onink:#F1F0ED;--danger:#A32A1C;--outbg:#1B1C1B;--outfg:#F1F0ED;--wall:#E9E7E2;--gwash:#F7E9CF;
 --st-online:#2E9E5B;--st-busy:#C98A2B;--st-paused:#B7791F;--st-offline:#8B877F;--r:22px;--dis:Marcellus,'Palatino Linotype',Palatino,Georgia,serif;--txt:'Hanken Grotesk','Helvetica Neue',Arial,sans-serif;--tab:68px;--top:64px}
-:root[data-theme=dark]{color-scheme:dark;--fog:#121211;--paper:#1B1C1B;--mist:#2A2B29;--ink:#F1F0ED;--ink2:#D9D7D2;--soft:#B5B2AA;--hair:#34352F;--line:#6B6A66;--foil:#EDBE74;--deep:#26272A;--onink:#1B1C1B;--danger:#E8806F;--outbg:#EDBE74;--outfg:#1B1C1B;--wall:#171817;--gwash:#33291A;--st-online:#4DBB7B;--st-busy:#E8A24C}
+:root[data-theme=dark]{color-scheme:only dark;--fog:#121211;--paper:#1B1C1B;--mist:#2A2B29;--ink:#F1F0ED;--ink2:#D9D7D2;--soft:#B5B2AA;--hair:#34352F;--line:#6B6A66;--foil:#EDBE74;--deep:#26272A;--onink:#1B1C1B;--danger:#E8806F;--outbg:#EDBE74;--outfg:#1B1C1B;--wall:#171817;--gwash:#33291A;--st-online:#4DBB7B;--st-busy:#E8A24C}
 *{box-sizing:border-box;min-width:0}html,body{height:100%;margin:0}body{background:var(--fog);color:var(--ink);font:400 16px/1.5 var(--txt);-webkit-tap-highlight-color:transparent;overflow:hidden}
 h1,h2,h3,h4,p{margin:0}h1,h2,h3{font-family:var(--dis);font-weight:400;letter-spacing:-.015em;line-height:1.1;text-wrap:balance}h1{font-size:clamp(32px,6vw,48px)}h2{font-size:26px}h3{font-size:21px}
 button,input,textarea,select{font:inherit;color:inherit}button{cursor:pointer}svg{display:block}[hidden]{display:none!important}
@@ -27,7 +27,7 @@ button,input,textarea,select{font:inherit;color:inherit}button{cursor:pointer}sv
 .page{height:100%;overflow-y:auto;overscroll-behavior:contain;padding:20px max(16px,4vw) calc(var(--tab) + 28px)}.page>.in{max-width:1100px;margin:auto}
 .tabs{flex:none;height:var(--tab);display:grid;grid-template-columns:repeat(5,1fr);background:var(--paper);border-top:1px solid var(--hair);position:relative;z-index:20}
 .tabs button{border:0;background:none;display:grid;place-content:center;justify-items:center;gap:3px;font-size:12.5px;font-weight:600;color:var(--soft);position:relative;padding:0}.tabs button[aria-current=page]{color:var(--ink);font-weight:700}.tabs .ic{width:25px;height:25px}.tabs .bdg{position:absolute;top:7px;left:calc(50% + 8px)}
-.tabs .mid{color:var(--ink)}.tabs .mid i{position:relative;width:25px;height:25px;transform:translateY(-12px)}.tabs .mid i::before{content:'';position:absolute;inset:-14px;border-radius:50%;background:var(--ink);box-shadow:0 0 0 5px var(--paper)}.tabs .mid .ic{position:relative;stroke:var(--gold)}.tabs .mid[data-on=true] i::before{background:var(--st-online)}.tabs .mid[data-on=true] .ic{stroke:#fff}.tabs .mid span{margin-top:4px}.tabs .mid i{transform:translateY(-16px);height:25px}.tabs .mid{align-content:end;padding-bottom:7px}
+.tabs .mid{color:var(--ink);align-content:center;padding:0}.tabs .mid i{display:grid;place-items:center;width:46px;height:46px;border-radius:50%;background:var(--ink);transform:none;transition:background-color .2s}.tabs .mid .ic{width:24px;height:24px;stroke:var(--gold)}.tabs .mid[data-on=true] i{background:#2E9E5B}.tabs .mid[data-on=true] .ic{stroke:#fff}.tabs .mid span{margin-top:3px;font-size:12px}
 .linkbar{background:var(--gwash);color:#1B1C1B;font-weight:600;font-size:14px;padding:9px 16px;text-align:center;flex:none}
 /* home */
 .hello h1{margin-bottom:4px}.hello p{color:var(--soft)}
@@ -220,3 +220,9 @@ button:active .rl i,a:active .rl i{transform:translateY(-1.2em)}
 .edl .static{width:100%;display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:15px;align-items:center;min-height:62px;font-size:18px;font-weight:600}
 .band .aistat{padding:0;margin:8px 0 0;font-size:14px}.band .aistat::before{display:none}
 @media(max-width:899px){.band{flex-wrap:wrap;align-items:flex-start}.band>div{flex:1 1 calc(100% - 40px)}.band .btn{flex:1 0 100%}}
+.tabs .mid i .ic{background:none;width:22px;height:22px;fill:none;stroke-width:2;transform:none}
+/* Old .ic styled every icon as a round grey button: take that off the drawn icons */
+svg.ic{background:none;border:0;border-radius:0;display:block;cursor:inherit;font:inherit;color:inherit}
+.edl .conn{background:none;border:0;padding:0;font:600 16px var(--txt);color:var(--soft);gap:7px}
+.edl .conn.ok{color:#2E9E5B}
+.tabs .mid i{width:42px;height:42px;background:var(--mist)}.tabs .mid .ic{stroke:var(--ink)}.tabs .mid{padding-bottom:2px}
