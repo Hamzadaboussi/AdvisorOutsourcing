@@ -1,4 +1,5 @@
 import { Roll } from './Roll';
+import { DashSkeleton, Sk } from './Skel';
 import { useEffect, useRef, useState } from 'react';
 import type { Actions } from '../actions';
 import { aiCountToday } from '../net/backend';
@@ -108,9 +109,9 @@ export function Dashboard({ st, actions, stats, name, live, open, toChats }: { s
   return (
     <div className="page"><div className="in dash anim" ref={ref}>
       <div className="hello"><h1>{greet}, {name}</h1><p>{new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</p></div>
-      <div className="band"><i className={`dotp ${dot}`} /><div style={{ flex: 1 }}><h2>{label}</h2>
+      <div className={`band ${dot}`}><i className={`dotp ${dot}`} /><div style={{ flex: 1 }}><h2>{label}</h2>
         <p>{on ? 'New paid sessions arrive as full-screen alerts. Stay on any screen.' : 'Go online to start receiving requests.'}</p>
-        <p className={`small aistat ${ai?.available ? 'live' : 'script'}`}>{ai == null ? 'Checking AI…' : ai.available ? `AI live with Claude${ai.model ? ' · ' + ai.model : ''} · ${aiCountToday(0)} answers today` : 'AI: scripted fallback, Claude is not available right now'}</p></div>
+        <p className={`small aistat ${ai?.available ? 'live' : 'script'}`}>{ai == null ? <Sk w="70%" h={12} /> : ai.available ? `AI live with Claude${ai.model ? ' · ' + ai.model : ''} · ${aiCountToday(0)} answers today` : 'AI: scripted fallback, Claude is not available right now'}</p></div>
         <button className={`btn ${on ? 'off' : 'accent'}`} onClick={() => void actions.setPresence(on ? 'OFFLINE' : 'ONLINE')}><Roll>{on ? 'Go offline' : 'Go online'}</Roll></button></div>
       {live.length > 0 && <><div className="sec"><h2>Waiting for you</h2><button onClick={toChats}>All chats</button></div>
         <div className="wcards">{live.map((s) => {
@@ -119,6 +120,7 @@ export function Dashboard({ st, actions, stats, name, live, open, toChats }: { s
           return <button key={s.id} className="wc" onClick={() => open(s.id)}><Av name={s.clientName} size={50} mk={s.market} /><span><b>{s.clientName}</b><span className="sn">{l?.text ?? ''}</span></span>{w >= 0 ? <span className="pill wait">{mmss(w)}</span> : <span className="pill">Replied</span>}</button>;
         })}</div></>}
       <div className="sec"><h2>Today</h2></div>
+      {stats === null ? <DashSkeleton /> : <>
       <div className="kpis">
         <div className="dcard kpi"><h3>Average response speed</h3><div className="v">{avg == null ? '–' : mss(avg)}</div>
           {avg != null && (avg <= RT ? <div className="st good">{OKI}{RT - avg} seconds under target</div> : <div className="st warn">{WARNI}{avg - RT} seconds over target</div>)}
@@ -141,6 +143,7 @@ export function Dashboard({ st, actions, stats, name, live, open, toChats }: { s
         <div className="dcard"><h3>Accepted today</h3><div className="v">{stats?.acceptedToday ?? 0}</div></div>
         <div className="dcard"><h3>Average first reply today</h3><div className="v">{today && today.avgReplySec !== '' ? mmss(today.avgReplySec * 1000) : 'none yet'}</div></div>
       </div>
+      </>}
       <p className="small muted" style={{ margin: '14px 0 0' }}>Figures are computed from your finished sessions on the platform.</p>
     </div></div>
   );

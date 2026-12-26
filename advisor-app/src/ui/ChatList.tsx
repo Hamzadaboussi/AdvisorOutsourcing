@@ -1,3 +1,4 @@
+import { RowsSkeleton } from './Skel';
 import { useMemo } from 'react';
 import { ranked } from '../state/reducer';
 import type { HistClient } from '../net/backend';
@@ -47,14 +48,15 @@ export function LiveList({ st, openId, select, q, setQ }: { st: State; openId: s
   );
 }
 
-export function HistList({ history, q, setQ, openHist, cid }: { history: HistClient[]; q: string; setQ: (v: string) => void; openHist: (c: string) => void; cid?: string | null }) {
+export function HistList({ history, q, setQ, openHist, cid, loading }: { loading?: boolean; history: HistClient[]; q: string; setQ: (v: string) => void; openHist: (c: string) => void; cid?: string | null }) {
   const hist = history.filter((h) => !q || h.client.toLowerCase().includes(q.toLowerCase()));
   return (
     <>
       <SearchBox q={q} setQ={setQ} />
       <div className="lab"><span>History</span><span>{hist.length}</span></div>
       <div className="lst">
-        {hist.map((h) => {
+        {loading && <RowsSkeleton />}
+        {!loading && hist.map((h) => {
           const last = h.sessions[0];
           return (
             <button key={h.client} className={`row${cid === h.client ? ' on' : ''}`} onClick={() => openHist(h.client)}>
@@ -64,7 +66,7 @@ export function HistList({ history, q, setQ, openHist, cid }: { history: HistCli
             </button>
           );
         })}
-        {!hist.length && <div className="empty"><Ic n="hist" /><h3>No sessions yet</h3><p>Finished sessions and your notes show up here.</p></div>}
+        {!loading && !hist.length && <div className="empty"><Ic n="hist" /><h3>No sessions yet</h3><p>Finished sessions and your notes show up here.</p></div>}
       </div>
     </>
   );

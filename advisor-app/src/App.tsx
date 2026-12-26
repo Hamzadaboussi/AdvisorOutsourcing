@@ -56,6 +56,7 @@ function Workspace({ token, onFail }: { token: string; onFail: (m: string) => vo
   const [histCid, setHistCid] = useState<string | null>(null);
   const [stats, setStats] = useState<Stats | null>(null);
   const [history, setHistory] = useState<HistClient[]>([]);
+  const [histReady, setHistReady] = useState(false);
   const [q, setQ] = useState('');
   const [sheet, setSheet] = useState<null | 'avail' | 'ai' | 'skills'>(null);
   const [pcol, setPcol] = useState<HTMLElement | null>(null);
@@ -63,7 +64,7 @@ function Workspace({ token, onFail }: { token: string; onFail: (m: string) => vo
   const ended = Object.values(st.sessions).filter((x) => x.state === 'ENDED').length;
   const now = useNow(1000) + st.clockOffsetMs;
 
-  const reload = () => { backend.stats().then(setStats).catch(() => {}); backend.history().then(setHistory).catch(() => {}); };
+  const reload = () => { backend.stats().then(setStats).catch(() => {}); backend.history().then((h) => { setHistory(h); setHistReady(true); }).catch(() => setHistReady(true)); };
   useEffect(() => { if (st.me) reload(); }, [st.me, ended]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (tab !== 'home') return; const t = setInterval(reload, 30_000); return () => clearInterval(t); }, [tab]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -109,7 +110,7 @@ function Workspace({ token, onFail }: { token: string; onFail: (m: string) => vo
         )}
         {tab === 'history' && (hist
           ? <History h={hist} advisorId={st.me?.id ?? 'me'} actions={actions} onBack={() => setHistCid(null)} />
-          : <div className="page"><div className="in" style={{ maxWidth: 720 }}><h1 style={{ marginBottom: 8 }}>History</h1><HistList history={history} q={q} setQ={setQ} openHist={setHistCid} cid={histCid} /></div></div>)}
+          : <div className="page"><div className="in" style={{ maxWidth: 720 }}><h1 style={{ marginBottom: 8 }}>History</h1><HistList loading={!histReady} history={history} q={q} setQ={setQ} openHist={setHistCid} cid={histCid} /></div></div>)}
         {tab === 'me' && <Me st={st} onAi={() => setSheet('ai')} onSkills={() => setSheet('skills')} onAvail={() => setSheet('avail')} toHistory={() => go('history')} onSignOut={signOut} />}
       </main>
       {mini && mini.l && <div className="mini"><Av name={mini.x.clientName} size={46} /><div><b>{mini.x.clientName} is waiting</b><span>{mmss(now - Date.parse(mini.l.ts))}</span></div><button onClick={() => pick(mini.x.id)}>Reply</button></div>}
