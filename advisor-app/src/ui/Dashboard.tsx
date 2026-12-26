@@ -1,3 +1,4 @@
+import { Roll } from './Roll';
 import { useEffect, useRef, useState } from 'react';
 import type { Actions } from '../actions';
 import { aiCountToday } from '../net/backend';
@@ -110,7 +111,7 @@ export function Dashboard({ st, actions, stats, name, live, open, toChats }: { s
       <div className="band"><i className={`dotp ${dot}`} /><div style={{ flex: 1 }}><h2>{label}</h2>
         <p>{on ? 'New paid sessions arrive as full-screen alerts. Stay on any screen.' : 'Go online to start receiving requests.'}</p>
         <p className={`small aistat ${ai?.available ? 'live' : 'script'}`}>{ai == null ? 'Checking AI…' : ai.available ? `AI live with Claude${ai.model ? ' · ' + ai.model : ''} · ${aiCountToday(0)} answers today` : 'AI: scripted fallback, Claude is not available right now'}</p></div>
-        <button className={`btn ${on ? 'off' : 'accent'}`} onClick={() => void actions.setPresence(on ? 'OFFLINE' : 'ONLINE')}>{on ? 'Go offline' : 'Go online'}</button></div>
+        <button className={`btn ${on ? 'off' : 'accent'}`} onClick={() => void actions.setPresence(on ? 'OFFLINE' : 'ONLINE')}><Roll>{on ? 'Go offline' : 'Go online'}</Roll></button></div>
       {live.length > 0 && <><div className="sec"><h2>Waiting for you</h2><button onClick={toChats}>All chats</button></div>
         <div className="wcards">{live.map((s) => {
           const l = [...s.messages].reverse().find((m) => m.dir !== 'sys');

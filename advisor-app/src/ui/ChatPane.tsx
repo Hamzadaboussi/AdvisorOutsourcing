@@ -171,7 +171,7 @@ export function ChatPane({ st, s, actions, draft, setDraft, ai, onBack, past, pc
   const lastReal = [...s.messages].reverse().find((m) => m.dir !== 'sys');
   const waitingSince = !closed && lastReal?.dir === 'in' ? Date.parse(lastReal.ts) : 0;
   const waitMs = waitingSince ? Math.max(0, now - waitingSince) : 0;
-  const pres = closed ? { k: 'off', t: s.state === 'OVER' ? 'Client left, note needed' : 'Session closed' } : s.typing ? { k: 'ty', t: 'Typing…' } : waitingSince ? { k: 'wait', t: `Waiting for you ${mmss(waitMs)}` } : { k: 'on', t: 'Your turn is done' };
+  const pres = closed ? { k: 'off', t: s.state === 'OVER' ? 'Client left, note needed' : 'Session closed' } : s.typing ? { k: 'ty', t: 'Typing…' } : waitingSince ? { k: 'wait', t: `Waiting ${mmss(waitMs)}` } : { k: 'on', t: 'Your turn is done' };
   const lastIn = [...s.messages].reverse().find((m) => m.dir === 'in');
   const lvl = !waitingSince ? 'ok' : waitMs > RT * 1000 ? 'late' : waitMs > RT * 700 ? 'soon' : 'ok';
   const youTyping = !!draft.trim();

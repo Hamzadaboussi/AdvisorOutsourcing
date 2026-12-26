@@ -1,3 +1,4 @@
+import { Roll } from './Roll';
 import { useEffect } from 'react';
 import type { Actions } from '../actions';
 import type { State } from '../state/types';
@@ -30,7 +31,7 @@ export function RequestAlert({ st, actions, store }: { st: State; actions: Actio
         <h2>{offer.clientName}</h2>
         {offer.clientHint && <blockquote>“{offer.clientHint}”</blockquote>}
         <small>Accept within <b>{mmss(left)}</b></small>
-        <div className="btns"><button className="go gold" autoFocus disabled={off} onClick={() => void actions.claim(offer.sessionId)}>Accept and start</button><button className="go alt" onClick={() => store.dispatch({ type: 'pass', sessionId: offer.sessionId })}>Pass</button></div>
+        <div className="btns"><button className="go gold" autoFocus disabled={off} onClick={() => void actions.claim(offer.sessionId)}><Roll>Accept and start</Roll></button><button className="go alt" onClick={() => store.dispatch({ type: 'pass', sessionId: offer.sessionId })}><Roll>Pass</Roll></button></div>
         <small>{off ? 'Connection is not live, so accepting is paused.' : 'Enter accepts, Esc passes. Passing only hides it for you.'}</small>
       </div>
     </div>

@@ -150,3 +150,73 @@ button,input,textarea,select{font:inherit;color:inherit}button{cursor:pointer}sv
 #rd .btn.off{background:transparent;color:#F1F0ED;box-shadow:inset 0 0 0 1.5px #6B6A66}#rd .btn.off:hover{background:#F1F0ED;color:#1B1C1B}
 .topbar .nav{margin-left:30px;gap:28px}.topbar .pseg{flex:none;width:auto}.topbar .pseg button{flex:none}
 .panel .pnh h2{color:#F1F0ED}.panel .pnh .pmk{color:#CFCCC5;font-size:14px}
+
+/* ---------- Sign-in, rebuilt so old form styles cannot reach it ---------- */
+main.login{display:grid;place-items:center;width:100%;max-width:none;min-height:100%;height:auto;padding:20px;background:var(--fog);border:0;border-radius:0;box-shadow:none;margin:0}
+main.login .lc{background:var(--paper);border:0;border-radius:30px;width:min(440px,100%);max-width:440px;padding:34px 26px 24px;box-shadow:0 20px 44px rgba(27,28,27,.1);display:grid;gap:12px;margin:0}
+:root[data-theme=dark] main.login .lc{box-shadow:0 0 0 1px var(--hair)}
+.lc form.lf{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin:6px 0 0;padding:0;border:0;background:none}
+.lc form.lf label{display:block;font-size:15px;font-weight:600;color:var(--ink);margin:0;padding:0;width:auto}
+.lc .lf-field{position:relative;display:block;width:100%}
+.lc .lf-field input{display:block;width:100%;box-sizing:border-box;min-height:54px;border:1.5px solid var(--line);border-radius:14px;padding:0 70px 0 16px;background:var(--fog);color:var(--ink);font-size:17px;outline:0;box-shadow:none}
+.lc .lf-field input:focus{border-color:var(--ink);box-shadow:0 0 0 3px var(--gwash)}
+.lc .lf-eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);min-height:40px;border:0;background:none;color:var(--soft);font-size:15px;font-weight:600;padding:0 12px;border-radius:20px;width:auto}
+.lc .lf-eye:hover{color:var(--ink)}
+.lc form.lf label.lf-keep{display:flex;align-items:center;gap:10px;font-weight:500;color:var(--soft);min-height:44px}
+.lc .lf-keep input{width:20px;height:20px;min-height:0;margin:0;accent-color:var(--ink);flex:none}
+.lc .lf-err{color:var(--danger);font-size:15px;margin:0}
+.lc .go.block{width:100%;min-height:54px;border-radius:27px;font-size:17px}
+.lc .demo{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.lc .demo button{min-width:0;justify-content:flex-start}
+.lc .demo .av{background:var(--ink)!important;color:var(--gold)!important;flex:none}
+
+/* ---------- Tap and hover effects from the client site ---------- */
+/* Arrow relay: the arrow slides out, the next one slides in */
+.go.ar{gap:10px}
+.go.ar::after{content:'';width:22px;height:22px;flex:none;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 12h15M13 6l6 6-6 6'/%3E%3C/svg%3E") 0 0/22px 22px repeat-x;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 12h15M13 6l6 6-6 6'/%3E%3C/svg%3E") 0 0/22px 22px repeat-x}
+.go.ar:active::after{-webkit-mask-position:22px 0;mask-position:22px 0;transition:-webkit-mask-position .3s,mask-position .3s}
+/* Square fill: outlined buttons fill from the bottom */
+#rd .alt,.alt{background:linear-gradient(var(--ink),var(--ink)) 0 100%/100% 0 no-repeat;transition:background-size .28s cubic-bezier(.2,.8,.2,1),color .18s}
+.alt:not(:disabled):active{background-size:100% 100%;color:var(--onink)}
+/* Tracing line: the outline draws itself */
+.trc{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible;fill:none;stroke:var(--foil);stroke-width:2}
+.trc rect{stroke-dasharray:1;stroke-dashoffset:1;opacity:0;transition:stroke-dashoffset .5s cubic-bezier(.4,0,.2,1),opacity .1s .4s}
+button:active>.trc rect,button:focus-visible>.trc rect{stroke-dashoffset:0;opacity:1;transition-delay:0s}
+.alt,.off{position:relative}
+/* Letter roll: each letter rolls up, one after the other */
+.rl{display:inline-flex;overflow:hidden;line-height:1.2;height:1.2em;vertical-align:bottom}
+.rl i{font-style:normal;display:block;white-space:pre;position:relative;transition:transform .32s cubic-bezier(.2,.8,.2,1);transition-delay:calc(var(--i)*18ms)}
+.rl i::after{content:attr(data-c);position:absolute;left:0;top:1.2em}
+button:active .rl i,a:active .rl i{transform:translateY(-1.2em)}
+/* Brackets: corner marks close in on a row or card you touch */
+.lrow,.kpi,.wc,.card{position:relative}
+.lrow::before,.lrow::after,.kpi::before,.kpi::after,.wc::before,.wc::after{content:'';position:absolute;width:14px;height:14px;border:2px solid var(--foil);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s}
+.lrow::before,.kpi::before,.wc::before{top:7px;left:7px;border-right:0;border-bottom:0;transform:translate(5px,5px)}
+.lrow::after,.kpi::after,.wc::after{bottom:7px;right:7px;border-left:0;border-top:0;transform:translate(-5px,-5px)}
+.lrow:active::before,.lrow:active::after,.kpi:active::before,.kpi:active::after,.wc:active::before,.wc:active::after{opacity:1;transform:none}
+@media(hover:hover){
+ .alt:not(:disabled):hover{background-size:100% 100%;color:var(--onink)}
+ .go.ar:hover::after{-webkit-mask-position:22px 0;mask-position:22px 0;transition:-webkit-mask-position .42s cubic-bezier(.6,0,.2,1),mask-position .42s cubic-bezier(.6,0,.2,1)}
+ button:hover>.trc rect{stroke-dashoffset:0;opacity:1;transition-delay:0s}
+ button:hover .rl i,a:hover .rl i{transform:translateY(-1.2em)}
+ .lrow:hover::before,.lrow:hover::after,.kpi:hover::before,.kpi:hover::after,.wc:hover::before,.wc:hover::after{opacity:1;transform:none}
+ .wc,.kpi{transition:transform .25s cubic-bezier(.2,.8,.2,1),box-shadow .25s}
+ .wc.tl3,.kpi.tl3{box-shadow:0 1px 0 var(--hair),0 24px 46px rgba(27,28,27,.2)}
+}
+/* Cursor ring: follows a real mouse, grows over things you can press */
+#cring{position:fixed;left:-18px;top:-18px;width:36px;height:36px;border-radius:50%;border:1.5px solid var(--foil);pointer-events:none;z-index:200;opacity:0;transition:opacity .2s,width .2s,height .2s,margin .2s,background-color .2s;will-change:transform}
+#cring.show{opacity:.9}
+#cring.hot{width:58px;height:58px;margin:-11px 0 0 -11px;background:rgba(237,190,116,.16)}
+#cring.txt{opacity:0}
+@media(prefers-reduced-motion:reduce){.alt,.rl i,.go.ar::after,.trc rect{transition:none!important}}
+
+/* ---------- Dark mode fixes ---------- */
+:root[data-theme=dark]{--deep:#232420}
+:root[data-theme=dark] .sys.n{color:var(--gold)}
+.kpi .v,.band .big,.hello .num{font-family:var(--txt);font-weight:600;font-variant-numeric:lining-nums tabular-nums}
+.edl .lseg{display:flex;gap:2px;background:var(--fog);border-radius:999px;padding:3px}
+.edl .lseg button{all:unset;box-sizing:border-box;min-height:34px;padding:0 14px;border-radius:999px;font-size:15px;font-weight:600;color:var(--soft);cursor:pointer;display:grid;place-items:center;width:auto}
+.edl .lseg button.on{background:var(--ink);color:var(--onink)}
+.edl .static{width:100%;display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:15px;align-items:center;min-height:62px;font-size:18px;font-weight:600}
+.band .aistat{padding:0;margin:8px 0 0;font-size:14px}.band .aistat::before{display:none}
+@media(max-width:899px){.band{flex-wrap:wrap;align-items:flex-start}.band>div{flex:1 1 calc(100% - 40px)}.band .btn{flex:1 0 100%}}
