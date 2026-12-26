@@ -25,7 +25,7 @@ export function Mark({ size = 28 }: { size?: number }) {
 
 export function Brand({ sub = 'Advisor desk', dark = false }: { sub?: string | null; size?: number; dark?: boolean }) {
   return (
-    <span className={`brand${dark ? ' dark' : ''}`}>
+    <span className={`wmk${dark ? ' dark' : ''}`}>
       <svg viewBox="-2 -4 563 108" role="img" aria-label="VEYORA" className="wm" fill="currentColor">
         {WM}
         {EYE}

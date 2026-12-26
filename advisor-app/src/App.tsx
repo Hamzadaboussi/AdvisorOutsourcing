@@ -4,7 +4,12 @@ import { ScriptedProvider } from './ai/scripted';
 import { Backend } from './net/backend';
 import { Store, useAppState } from './state/store';
 import type { HistClient, Stats } from './net/backend';
-import { ChatList } from './ui/ChatList';
+import { HistList, LiveList } from './ui/ChatList';
+import { Ic, useMedia } from './ui/icons';
+import { Me } from './ui/Me';
+import { Sheet } from './ui/Sheet';
+import { Av, mmss } from './ui/avatar';
+import { useNow } from './ui/hooks';
 import { Dashboard } from './ui/Dashboard';
 import { History } from './ui/History';
 import { ranked } from './state/reducer';
@@ -12,7 +17,8 @@ import { ChatPane } from './ui/ChatPane';
 import { Login } from './ui/Login';
 import { RequestAlert } from './ui/RequestAlert';
 import { Toasts } from './ui/Toasts';
-import { TopBar } from './ui/TopBar';
+import { BottomTabs, HINT, TopBar } from './ui/TopBar';
+import type { Tab } from './ui/TopBar';
 import { AiSettings } from './ui/AiSettings';
 import { SkillsDialog } from './ui/SkillsDialog';
 import { setPrefs } from './ai/prefs';
@@ -44,79 +50,80 @@ function Workspace({ token, onFail }: { token: string; onFail: (m: string) => vo
     return () => backend.stop();
   }, [backend, onFail]);
 
-  type View = { type: 'dash' } | { type: 'session'; id: string } | { type: 'history'; cid: string };
-  const [view, setView] = useState<View>({ type: 'dash' });
-  const [single, setSingle] = useState(false); // side by side is the default; this is the advisor's choice to look at one chat
+  const desktop = useMedia('(min-width: 900px)');
+  const [tab, setTab] = useState<Tab>('home');
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [histCid, setHistCid] = useState<string | null>(null);
   const [stats, setStats] = useState<Stats | null>(null);
   const [history, setHistory] = useState<HistClient[]>([]);
   const [q, setQ] = useState('');
-  const [aiSet, setAiSet] = useState(false);
-  const [skillsOpen, setSkillsOpen] = useState(false);
-  const [panel, setPanel] = useState<'queue' | 'chat'>('queue');
+  const [sheet, setSheet] = useState<null | 'avail' | 'ai' | 'skills'>(null);
+  const [pcol, setPcol] = useState<HTMLElement | null>(null);
   const liveList = ranked(st).filter((x) => x.state === 'ACTIVE');
   const ended = Object.values(st.sessions).filter((x) => x.state === 'ENDED').length;
+  const now = useNow(1000) + st.clockOffsetMs;
 
   const reload = () => { backend.stats().then(setStats).catch(() => {}); backend.history().then(setHistory).catch(() => {}); };
   useEffect(() => { if (st.me) reload(); }, [st.me, ended]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (view.type !== 'dash') return; const t = setInterval(reload, 30_000); return () => clearInterval(t); }, [view.type]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (tab !== 'home') return; const t = setInterval(reload, 30_000); return () => clearInterval(t); }, [tab]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // a session you just accepted opens by itself; a view whose session is gone falls back to the dashboard
+  // a session you just accepted opens by itself (not the one the platform restored at sign-in); a chat that is gone closes
   const lastSel = useRef<string | null>(null);
+  const mounted = useRef(Date.now());
   useEffect(() => {
-    if (st.selected && st.selected !== lastSel.current && st.sessions[st.selected]) { setView({ type: 'session', id: st.selected }); setPanel('chat'); }
+    if (st.selected && st.selected !== lastSel.current && st.sessions[st.selected] && Date.now() - mounted.current > 2500) { setOpenId(st.selected); setTab('chats'); }
     lastSel.current = st.selected;
   }, [st.selected, st.sessions]);
-  useEffect(() => { if (liveList.length < 2) setSingle(false); }, [liveList.length]);
-  const duel = !single && liveList.length >= 2;
+  useEffect(() => { if (openId && !st.sessions[openId]) setOpenId(null); }, [openId, st.sessions]);
+  // on a computer the conversation column is never empty while somebody is waiting
+  useEffect(() => { if (desktop && tab === 'chats' && !openId && liveList[0]) setOpenId(liveList[0].id); }, [desktop, tab, openId, liveList.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const selId = view.type === 'session' ? view.id : null;
-  const sel = selId ? st.sessions[selId] : undefined;
-  // two chats side by side keep their places: the same pair, ordered by when each started, never re-ranked by who waits longest
-  const pairRef = useRef<string[]>([]);
-  const startedOf = (id: string) => Date.parse(st.sessions[id]?.startedAt ?? '') || 0;
-  let ids: string[] = [];
-  if (sel) {
-    if (duel && sel.state === 'ACTIVE') {
-      let pair = pairRef.current.filter((id) => st.sessions[id]?.state === 'ACTIVE');
-      if (!pair.includes(sel.id)) pair = [...pair.slice(0, 1), sel.id];
-      if (pair.length < 2) { const other = liveList.filter((x) => !pair.includes(x.id)).sort((a, b) => startedOf(a.id) - startedOf(b.id))[0]; if (other) pair = [...pair, other.id]; }
-      pair = pair.slice(0, 2).sort((a, b) => startedOf(a) - startedOf(b));
-      pairRef.current = pair; ids = pair;
-    } else ids = [sel.id];
-  }
-  const pick = (id: string) => { store.dispatch({ type: 'select', id }); setView({ type: 'session', id }); setPanel('chat'); };
+  const sel = openId ? st.sessions[openId] : undefined;
+  const pick = (id: string) => { store.dispatch({ type: 'select', id }); setOpenId(id); setTab('chats'); };
+  const go = (t: Tab) => { setTab(t); if (t === 'history') setHistCid(null); };
   const signOut = () => { sessionStorage.removeItem('advisor_token'); localStorage.removeItem('advisor_token'); location.reload(); };
-  const live = liveList.length;
-  const waiting = st.offers.length;
+  const waiting = st.offers.length + liveList.filter((x) => { const l = [...x.messages].reverse().find((m) => m.dir !== 'sys'); return l?.dir === 'in'; }).length;
+  const on = st.presence === 'ONLINE' || st.presence === 'BUSY';
   useEffect(() => { document.title = `${st.presence} · VEYORA Advisor desk`; }, [st.presence]);
+  const chatOpen = tab === 'chats' && !!sel;
+  const hist = histCid ? history.find((x) => x.client === histCid) : undefined;
+  const mini = !chatOpen && tab !== 'me' ? liveList.filter((x) => x.id !== openId).map((x) => ({ x, l: [...x.messages].reverse().find((m) => m.dir !== 'sys') })).find((e) => e.l?.dir === 'in') : undefined;
 
   return (
-    <div id="app" data-panel={panel} data-pres={st.presence.toLowerCase()}>
-      <TopBar st={st} actions={actions} onAi={() => setAiSet(true)} onSkills={() => setSkillsOpen(true)} onSignOut={signOut} />
-      <aside id="side" aria-label="Chats">
-        <div className="sh">
-          <input className="search" type="search" placeholder="Search clients" aria-label="Search clients" value={q} onChange={(e) => setQ(e.target.value)} />
-        </div>
-        <ChatList st={st} select={pick} q={q} view={view} goDash={() => { setView({ type: 'dash' }); setPanel('chat'); }} history={history} stats={stats} openHist={(c) => { setView({ type: 'history', cid: c }); setPanel('chat'); }} />
-      </aside>
-      <section id="center" aria-label="Main">
-        {view.type === 'dash' && <Dashboard st={st} actions={actions} stats={stats} name={(st.me?.name ?? '').split(' ')[0]} />}
-        {view.type === 'history' && (() => { const h = history.find((x) => x.client === view.cid); return h ? <div className="panes"><History h={h} advisorId={st.me?.id ?? 'me'} actions={actions} onBack={() => setPanel('queue')} /></div> : null; })()}
-        {view.type === 'session' && (sel ? (
-          <div className={`panes${ids.length > 1 ? ' duel' : ''}`}>
-            {ids.map((id, i) => (
-              <ChatPane key={id} st={st} s={st.sessions[id]} actions={actions} draft={drafts[id] ?? ''} setDraft={(v) => setDrafts((d) => ({ ...d, [id]: v }))} ai={ai}
-                past={history.find((h) => h.client.toLowerCase() === st.sessions[id].clientName.toLowerCase())} openHist={() => { setView({ type: 'history', cid: st.sessions[id].clientName }); }} onBack={() => setPanel('queue')} duel={liveList.length >= 2 && i === 0 && sel.state === 'ACTIVE' ? { on: duel, toggle: () => setSingle(duel) } : undefined} />
-            ))}
+    <div id="rd" data-pres={st.presence.toLowerCase()} data-tab={tab} data-chat={chatOpen}>
+      <TopBar st={st} actions={actions} tab={tab} go={go} waiting={waiting} onAvail={() => setSheet('avail')} />
+      <main className="main" aria-label="Main">
+        {tab === 'home' && <Dashboard st={st} actions={actions} stats={stats} name={(st.me?.name ?? '').split(' ')[0]} live={liveList} open={pick} toChats={() => go('chats')} />}
+        {tab === 'chats' && (
+          <div className="ws" data-chat={!!sel}>
+            <div className="lcol"><LiveList st={st} openId={openId} select={pick} q={q} setQ={setQ} /></div>
+            <div className="ccol">
+              {sel ? (
+                <ChatPane key={sel.id} st={st} s={sel} actions={actions} draft={drafts[sel.id] ?? ''} setDraft={(v) => setDrafts((d) => ({ ...d, [sel.id]: v }))} ai={ai}
+                  past={history.find((h) => h.client.toLowerCase() === sel.clientName.toLowerCase())} onBack={() => setOpenId(null)} pcol={pcol}
+                  others={liveList.filter((x) => x.id !== sel.id)} openOther={pick} />
+              ) : <div className="empty" style={{ alignSelf: 'center' }}><Ic n="chat" /><h3>Pick a chat</h3><p>Waiting clients are on the left.</p></div>}
+            </div>
+            <div className="pcol" ref={setPcol} />
           </div>
-        ) : null)}
-      </section>
-      <nav className="tabs" aria-label="Panels">
-        <button data-p="queue" onClick={() => setPanel('queue')}>Chats{waiting > 0 && <span className="badge">{waiting}</span>}</button>
-        <button data-p="chat" onClick={() => setPanel('chat')}>Open view</button>
-      </nav>
-      {skillsOpen && <SkillsDialog onClose={() => setSkillsOpen(false)} />}
-      {aiSet && <AiSettings st={st} actions={actions} onClose={() => setAiSet(false)} />}
+        )}
+        {tab === 'history' && (hist
+          ? <History h={hist} advisorId={st.me?.id ?? 'me'} actions={actions} onBack={() => setHistCid(null)} />
+          : <div className="page"><div className="in" style={{ maxWidth: 720 }}><h1 style={{ marginBottom: 8 }}>History</h1><HistList history={history} q={q} setQ={setQ} openHist={setHistCid} cid={histCid} /></div></div>)}
+        {tab === 'me' && <Me st={st} onAi={() => setSheet('ai')} onSkills={() => setSheet('skills')} onAvail={() => setSheet('avail')} toHistory={() => go('history')} onSignOut={signOut} />}
+      </main>
+      {mini && mini.l && <div className="mini"><Av name={mini.x.clientName} size={46} /><div><b>{mini.x.clientName} is waiting</b><span>{mmss(now - Date.parse(mini.l.ts))}</span></div><button onClick={() => pick(mini.x.id)}>Reply</button></div>}
+      {!(chatOpen && !desktop) && <BottomTabs st={st} tab={tab} go={go} waiting={waiting} toggle={() => void actions.setPresence(on ? 'OFFLINE' : 'ONLINE')} />}
+      {sheet === 'skills' && <SkillsDialog onClose={() => setSheet(null)} />}
+      {sheet === 'ai' && <AiSettings st={st} actions={actions} onClose={() => setSheet(null)} />}
+      {sheet === 'avail' && (
+        <Sheet title="Availability" onClose={() => setSheet(null)}>
+          <div className="opts">{([['ONLINE', 'online', 'Online'], ['PAUSED', 'paused', 'Pause'], ['OFFLINE', 'offline', 'Offline']] as const).map(([p, d, l]) => {
+            const cur = st.presence === p || (st.presence === 'BUSY' && p === 'ONLINE');
+            return <button key={p} className="op" aria-pressed={cur} onClick={() => { void actions.setPresence(p); setSheet(null); }}><i className={`dotp ${d}`} /><span><b>{l}</b><span>{HINT[p]}</span></span></button>;
+          })}</div>
+        </Sheet>
+      )}
       <RequestAlert st={st} actions={actions} store={store} />
       <Toasts st={st} store={store} />
     </div>

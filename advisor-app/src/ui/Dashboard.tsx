@@ -3,7 +3,9 @@ import type { Actions } from '../actions';
 import { aiCountToday } from '../net/backend';
 import type { Stats } from '../net/backend';
 import type { State } from '../state/types';
-import { mmss } from './avatar';
+import { Av, mmss } from './avatar';
+import { useNow } from './hooks';
+import type { Sess } from '../state/types';
 
 const DAYT = 257, RT = 60, WEEKT = 1800, CONVT = 35;
 const OKI = <svg className="ki" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 8.5l3.2 3L13 4.5" /></svg>;
@@ -86,7 +88,8 @@ function Chart({ title, sub, kind, days }: { title: string; sub: string; kind: '
 
 const mss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
-export function Dashboard({ st, actions, stats, name }: { st: State; actions: Actions; stats: Stats | null; name: string }) {
+export function Dashboard({ st, actions, stats, name, live, open, toChats }: { st: State; actions: Actions; stats: Stats | null; name: string; live: Sess[]; open: (id: string) => void; toChats: () => void }) {
+  const now = useNow(1000) + st.clockOffsetMs;
   const hr = new Date().getHours();
   const greet = hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
   const on = st.presence === 'ONLINE' || st.presence === 'BUSY';
@@ -100,13 +103,21 @@ export function Dashboard({ st, actions, stats, name }: { st: State; actions: Ac
   const today = stats?.today;
   const [ai, setAi] = useState<{ available: boolean; model: string } | null>(null);
   useEffect(() => { void actions.backend.aiStatus().then(setAi).catch(() => setAi({ available: false, model: '' })); }, [actions]);
+  const dot = st.presence === 'BUSY' ? 'busy' : st.presence === 'PAUSED' ? 'paused' : st.presence === 'ONLINE' ? 'online' : 'offline';
   return (
-    <div className="dash anim" ref={ref}>
-      <div className="dh"><div><h1>{greet}, {name}</h1><p>{new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</p></div></div>
-      <div className={`dcard go p-${st.presence.toLowerCase()}${on ? ' on' : ''}`}><span className="dot" /><div className="grow"><strong>{label}</strong>
-        <div className="muted">{on ? 'New paid sessions arrive as full-screen alerts. Stay on any screen.' : 'Go online to start receiving requests.'}</div>
-        <div className={`small aistat ${ai?.available ? 'live' : 'script'}`}>{ai == null ? 'Checking AI…' : ai.available ? `AI live with Claude${ai.model ? ' · ' + ai.model : ''} · ${aiCountToday(0)} answers today` : 'AI: scripted fallback, Claude is not available right now'}</div></div>
-        <button className={`btn ${on ? '' : 'brand big'}`} onClick={() => void actions.setPresence(on ? 'OFFLINE' : 'ONLINE')}>{on ? 'Go offline' : 'Go online'}</button></div>
+    <div className="page"><div className="in dash anim" ref={ref}>
+      <div className="hello"><h1>{greet}, {name}</h1><p>{new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</p></div>
+      <div className="band"><i className={`dotp ${dot}`} /><div style={{ flex: 1 }}><h2>{label}</h2>
+        <p>{on ? 'New paid sessions arrive as full-screen alerts. Stay on any screen.' : 'Go online to start receiving requests.'}</p>
+        <p className={`small aistat ${ai?.available ? 'live' : 'script'}`}>{ai == null ? 'Checking AI…' : ai.available ? `AI live with Claude${ai.model ? ' · ' + ai.model : ''} · ${aiCountToday(0)} answers today` : 'AI: scripted fallback, Claude is not available right now'}</p></div>
+        <button className={`btn ${on ? 'off' : 'accent'}`} onClick={() => void actions.setPresence(on ? 'OFFLINE' : 'ONLINE')}>{on ? 'Go offline' : 'Go online'}</button></div>
+      {live.length > 0 && <><div className="sec"><h2>Waiting for you</h2><button onClick={toChats}>All chats</button></div>
+        <div className="wcards">{live.map((s) => {
+          const l = [...s.messages].reverse().find((m) => m.dir !== 'sys');
+          const w = l?.dir === 'in' ? now - Date.parse(l.ts) : -1;
+          return <button key={s.id} className="wc" onClick={() => open(s.id)}><Av name={s.clientName} size={50} mk={s.market} /><span><b>{s.clientName}</b><span className="sn">{l?.text ?? ''}</span></span>{w >= 0 ? <span className="pill wait">{mmss(w)}</span> : <span className="pill">Replied</span>}</button>;
+        })}</div></>}
+      <div className="sec"><h2>Today</h2></div>
       <div className="kpis">
         <div className="dcard kpi"><h3>Average response speed</h3><div className="v">{avg == null ? '–' : mss(avg)}</div>
           {avg != null && (avg <= RT ? <div className="st good">{OKI}{RT - avg} seconds under target</div> : <div className="st warn">{WARNI}{avg - RT} seconds over target</div>)}
@@ -129,7 +140,7 @@ export function Dashboard({ st, actions, stats, name }: { st: State; actions: Ac
         <div className="dcard"><h3>Accepted today</h3><div className="v">{stats?.acceptedToday ?? 0}</div></div>
         <div className="dcard"><h3>Average first reply today</h3><div className="v">{today && today.avgReplySec !== '' ? mmss(today.avgReplySec * 1000) : 'none yet'}</div></div>
       </div>
-      <p className="small muted" style={{ margin: 0 }}>Figures are computed from your finished sessions on the platform.</p>
-    </div>
+      <p className="small muted" style={{ margin: '14px 0 0' }}>Figures are computed from your finished sessions on the platform.</p>
+    </div></div>
   );
 }

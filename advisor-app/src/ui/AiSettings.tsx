@@ -3,6 +3,7 @@ import type { Actions } from '../actions';
 import { getPrefs, setPrefs } from '../ai/prefs';
 import type { Prefs } from '../net/backend';
 import type { State } from '../state/types';
+import { Sheet } from './Sheet';
 
 const L: Record<string, [string, string]> = {
   persona: ['Advisor persona', 'Who the AI writes as: personality, how they type, how they treat each kind of client. Edit it to match you.'],
@@ -26,9 +27,8 @@ export function AiSettings({ st, actions, onClose }: { st: State; actions: Actio
   };
   const reset = async () => { setPrefs({}); try { await actions.backend.savePrefs({}); } catch { /* keep going */ } onClose(); };
   return (
-    <div className="pmbg" role="dialog" aria-modal="true" aria-label="AI settings">
-      <div className="pm">
-        <div className="pmh"><h3>AI settings</h3><button className="btn" onClick={onClose}>Close</button></div>
+    <Sheet title="AI settings" onClose={onClose} tall>
+      <div>
         <p className="small muted">Saved on the platform for you only. The next AI answer uses them.</p>
         <div className="pms">
           {Object.keys(L).map((k) => (
@@ -43,6 +43,6 @@ export function AiSettings({ st, actions, onClose }: { st: State; actions: Actio
         </div>
         <div className="pmf2"><button className="btn brand" onClick={() => void save()}>Save</button><button className="btn" onClick={() => void reset()}>Reset to defaults</button>{msg && <span className="small muted">{msg}</span>}</div>
       </div>
-    </div>
+    </Sheet>
   );
 }

@@ -4,33 +4,49 @@ import type { useCoach } from '../ai/useCoach';
 import { ageOf, signOf } from '../ai/clientfile';
 import type { ClientFile } from '../ai/clientfile';
 import type { Sess } from '../state/types';
-import { Av } from './avatar';
+import type { ReactNode } from 'react';
+import type { HistClient } from '../net/backend';
+import { Av, histDate, mmss } from './avatar';
+import { MarkRing } from './icons';
 
 type Coach = ReturnType<typeof useCoach>;
 
-/** The client card, opened beside the chat. (The coach and the studio are gone: the hint and "Help me say it" live above the reply box.) */
-export function Drawer({ s, advisorId, file, setFile, onClose, notes, coach, setDraft, tab, setTab }: {
-  coach: Coach; setDraft: (v: string) => void; tab: 'coach' | 'file'; setTab: (t: 'coach' | 'file') => void;
-  s: Sess; advisorId: string; file: ClientFile; setFile: (f: ClientFile) => void; onClose: () => void; notes?: { consent: boolean; setConsent: (v: boolean) => void; forget: () => void };
+export type PanelTab = 'coach' | 'file' | 'last';
+
+/** The client panel: portrait in a ring of minute marks, the timer, then Coach, Client file and Last session. A dark column on a computer, a sheet on a phone. */
+export function ClientPanel({ s, left, advisorId, file, setFile, notes, coach, setDraft, tab, setTab, past, recap }: {
+  coach: Coach; setDraft: (v: string) => void; tab: PanelTab; setTab: (t: PanelTab) => void; left: number; recap?: ReactNode;
+  s: Sess; advisorId: string; file: ClientFile; setFile: (f: ClientFile) => void; past?: HistClient; notes?: { consent: boolean; setConsent: (v: boolean) => void; forget: () => void };
 }) {
+  const closed = s.state !== 'ACTIVE';
+  const mm = Math.max(0, Math.ceil(left / 1000));
   return (
-    <aside className="drawer" aria-label={`Client card for ${s.clientName}`}>
-      <header>
-        <Av name={s.clientName} size={34} mk={s.market} />
-        <div><strong>{s.clientName}</strong><span className="small muted">Client card · only you see this</span></div>
-        <button className="x" onClick={onClose} aria-label="Close panel">×</button>
-      </header>
-      <nav className="dtabs">{([['coach', 'Coach'], ['file', 'Client file']] as const).map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</nav>
-      {tab === 'coach' && <CoachTab s={s} coach={coach} setDraft={setDraft} />}
-      {tab === 'file' && <FileTab s={s} advisorId={advisorId} file={file} setFile={setFile} />}
-      {tab === 'file' && notes && (
-        <section className="notesbox">
-          <label className="chk"><input type="checkbox" checked={notes.consent} onChange={(e) => notes.setConsent(e.target.checked)} /> {s.clientName.split(' ')[0]} agreed to notes</label>
-          <p className="small muted">Notes, what you told them and reminders are only kept after they agree. Their messages are only sent to an AI provider for this chat.</p>
-          <button className="btn" onClick={() => { if (confirm('Delete every note, fact, reminder and record of advice kept about this client?')) notes.forget(); }}>Delete everything kept about {s.clientName.split(' ')[0]}</button>
-        </section>
-      )}
-    </aside>
+    <div className="panel" aria-label={`Client panel for ${s.clientName}`}>
+      <div className="pnh">
+        <MarkRing className="big" left={left} total={s.packMs}><Av name={s.clientName} size={120} mk={s.market} /></MarkRing>
+        <h2>{s.clientName}</h2>
+        <div className="tbig">{closed ? 'Closed' : `${String(Math.floor(mm / 60)).padStart(2, '0')}:${String(mm % 60).padStart(2, '0')}`}</div>
+        <span className="pmk">{closed ? 'session over' : 'One gold mark is one minute left'}</span>
+      </div>
+      <div className="pbody">
+        <div className="ptabs" role="group" aria-label="Client panel">{([['coach', 'Coach'], ['file', 'Client file'], ['last', 'Last session']] as const).map(([k, l]) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}</div>
+        {tab === 'coach' && <CoachTab s={s} coach={coach} setDraft={setDraft} />}
+        {tab === 'file' && <FileTab s={s} advisorId={advisorId} file={file} setFile={setFile} />}
+        {tab === 'file' && notes && (
+          <section className="notesbox">
+            <label className="chk"><input type="checkbox" checked={notes.consent} onChange={(e) => notes.setConsent(e.target.checked)} /> {s.clientName.split(' ')[0]} agreed to notes</label>
+            <p className="small muted">Notes, what you told them and reminders are only kept after they agree. Their messages are only sent to an AI provider for this chat.</p>
+            <button className="btn" onClick={() => { if (confirm('Delete every note, fact, reminder and record of advice kept about this client?')) notes.forget(); }}>Delete everything kept about {s.clientName.split(' ')[0]}</button>
+          </section>
+        )}
+        {tab === 'last' && (
+          <div className="dscroll tabpane">
+            {recap}
+            {past?.sessions.length ? past.sessions.map((y) => <div className="pastrow" key={y.id}><b>{histDate(y.startedAt)} · {mmss(y.durSec * 1000)}</b><span>{y.note || 'No note'}</span></div>) : <p className="muted">This is the first session with {s.clientName.split(' ')[0]}.</p>}
+          </div>
+        )}
+      </div>
+    </div>
   );
 }
 

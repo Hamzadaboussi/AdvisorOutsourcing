@@ -23,29 +23,33 @@ export function RecapBar({ recap, name }: { recap: Recap | null; name: string })
   );
 }
 
-/** Three different paths with a ready draft each, plus a box to tell the AI what you want. Always there, always three. */
-export function Suggestions({ hint, name, pick, onPick, auto, setAuto, busy, stale, error, onGenerate, inputRef }: {
+/** Three different paths with a ready draft each, plus a box to tell the AI what you want. One card, folded away when you want the chat to itself. */
+export function Suggestions({ hint, name, pick, onPick, auto, setAuto, busy, stale, error, onGenerate, inputRef, open, setOpen }: {
   hint: Hint | null; name: string; pick: string; onPick: (move: string, title: string, draft: string) => void; auto: boolean; setAuto: (v: boolean) => void;
-  busy: boolean; stale: boolean; error: string; onGenerate: (ask: string) => void; inputRef: React.RefObject<HTMLInputElement>;
+  busy: boolean; stale: boolean; error: string; onGenerate: (ask: string) => void; inputRef: React.RefObject<HTMLInputElement>; open: boolean; setOpen: (v: boolean) => void;
 }) {
   const [ask, setAsk] = useState('');
   const go = () => { onGenerate(ask); setAsk(''); };
   return (
-    <section className="hint" aria-label="AI suggestions">
-      <header><span className="sp">{SPARK}</span><span className="hl">Three ways to answer {name}</span><span className="grow" />
-        <label className="hq"><input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> Auto</label></header>
-      {hint?.need && <p className="need"><b>{name} is really asking:</b> {hint.need}{stale && !busy ? <i> · new message since</i> : ''}</p>}
-      <div className={`dirs${busy ? ' loading' : ''}`}>
-        {hint ? hint.directions.map((d) => (
-          <button key={d.title} className={`dir${pick === d.title ? ' on' : ''}`} aria-pressed={pick === d.title} onClick={() => onPick(d.move, d.title, d.draft)}><b>{d.title}</b>{d.draft ? <em>{d.draft}</em> : <span>{d.why}</span>}</button>
-        )) : <p className="small muted empty">{busy ? 'Reading the chat…' : `Press Generate for 3 different paths, or tell the AI what you want to say.`}</p>}
+    <section className={`aic${open ? '' : ' shut'}`} aria-label="AI suggestions">
+      <header>
+        <button className="atog" aria-expanded={open} onClick={() => setOpen(!open)}><span className="sp">{SPARK}</span><h3>Three ways to answer {name}</h3>{busy && <small>Thinking…</small>}<svg className="ic ch" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 9.5L12 16l6.5-6.5" /></svg></button>
+        <label className="hq"><input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> Auto</label>
+      </header>
+      <div className="abody">
+        {hint?.need && <p className="need"><b>{name} is really asking:</b> {hint.need}{stale && !busy ? <i> · new message since</i> : ''}</p>}
+        <div className={`dirs${busy ? ' loading' : ''}`}>
+          {hint ? hint.directions.map((d) => (
+            <button key={d.title} className="dir" aria-pressed={pick === d.title} onClick={() => onPick(d.move, d.title, d.draft)}><b>{d.title}</b>{d.draft ? <em>{d.draft}</em> : <span>{d.why}</span>}</button>
+          )) : <p className="small muted none">{busy ? 'Reading the chat…' : 'Press Generate for 3 different paths, or tell the AI what you want to say.'}</p>}
+        </div>
+        {hint?.avoid && !busy && <p className="avoid"><b>Avoid:</b> {hint.avoid}</p>}
+        {error && <p className="err" role="alert">{error}</p>}
+        <form className="askrow" onSubmit={(e) => { e.preventDefault(); if (!busy) go(); }}>
+          <input ref={inputRef} value={ask} onChange={(e) => setAsk(e.target.value)} placeholder="Tell the AI what you want, e.g. reassure her but be honest" aria-label="Tell the AI what you want" />
+          <button type="submit" className="btn brand sm" disabled={busy}>{busy ? 'Thinking…' : 'Generate'}</button>
+        </form>
       </div>
-      {hint?.avoid && !busy && <p className="avoid"><b>Avoid:</b> {hint.avoid}</p>}
-      {error && <p className="err" role="alert">{error}</p>}
-      <form className="askrow" onSubmit={(e) => { e.preventDefault(); if (!busy) go(); }}>
-        <input ref={inputRef} value={ask} onChange={(e) => setAsk(e.target.value)} placeholder="Tell the AI what you want, e.g. reassure her but be honest" aria-label="Tell the AI what you want" />
-        <button type="submit" className="btn ai" disabled={busy}>{busy ? 'Thinking…' : 'Generate'}</button>
-      </form>
     </section>
   );
 }

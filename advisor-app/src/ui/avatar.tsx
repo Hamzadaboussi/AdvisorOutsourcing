@@ -26,3 +26,11 @@ export const Ticks = ({ st }: { st: 'sending' | 'sent' | 'bad' }) => st === 'sen
 export const HANG = <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M3.7 14.3c4.9-4.9 11.7-4.9 16.6 0l-2.1 2.4-3.3-1.3v-2.6a8.6 8.6 0 00-5.8 0v2.6l-3.3 1.3z" /></svg>;
 export const SENDI = <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M3 20.5v-6.8l9-1.7-9-1.7V3.5L22 12z" /></svg>;
 export const SPARK = <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4z" /></svg>;
+
+export const histDate = (iso: string | null): string => {
+  if (!iso) return '';
+  const d = new Date(iso), n = new Date();
+  if (d.toDateString() === n.toDateString()) return 'Today';
+  const y = new Date(n.getTime() - 864e5);
+  return d.toDateString() === y.toDateString() ? 'Yesterday' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+};
