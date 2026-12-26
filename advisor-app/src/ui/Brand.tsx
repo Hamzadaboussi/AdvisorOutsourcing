@@ -1,18 +1,37 @@
-/** Psychotherapy: the platform mark (a psi inside a rounded square) and wordmark. */
+/** VEYORA: the wordmark (an eye in the O) and the eye on its own. The advisor desk is a tag beside it. */
+const WM = (
+  <>
+    <path d="M72.9 0.1H97.3Q95.4 0.4 92.2 3.5Q89 6.5 85.5 14.8L48.8 103.5L11.5 14.3Q8.3 6.7 5.2 3.7Q2 0.7 0 0.1H24.2Q20.3 1.1 20.3 5.2Q20.3 7.4 21.3 9.8Q22.4 12.3 22.5 12.7L50.7 81.7L78 14.6Q79.4 11.3 79.4 7.8Q79.4 4.9 77.8 2.8Q76.2 0.7 72.9 0.1Z"/><path d="M107.3 100Q107.3 100.4 109 99.3Q110.8 98.3 112.1 95Q113.5 91.7 113.5 85.5V14.2Q113.5 8.2 112.1 5.1Q110.8 2 109 0.8Q107.3 -0.3 107.3 0.1H159.8V14.6Q157.2 5.9 144.1 5.9H124V47.2H148.9Q151.8 47.2 153.9 46.2Q155.9 45.3 156.9 44.3Q157.9 43.2 158.1 42.9V57Q157.9 56.7 156.9 55.7Q155.9 54.7 153.9 53.8Q152 53 149.1 53H124V94.2H146.6Q153.1 94.2 157.9 91.5Q162.6 88.8 164.6 84.6L162 100Z"/><path d="M262 0.1Q260.5 0.4 257.3 3.3Q254.1 6.2 249.6 14.1L224.5 57.2V86.5Q224.5 93.9 226.6 96.8Q228.6 99.7 230.3 100H208.3Q210 99.7 212 96.9Q214.1 94 214.1 86.5V57L189.2 13.9Q184.9 6.4 181.7 3.5Q178.5 0.7 176.6 0.1H201Q197.4 0.8 197.4 4.8Q197.4 6.1 198.2 7.9Q199.1 9.7 201 13L222.1 50.1L243.1 13.6Q245.6 9.6 245.6 5.3Q245.6 2.6 243.9 1.5Q242.2 0.4 240.6 0.1Z"/>
+  </>
+);
+const EYE = (
+  <>
+    <path fillRule="evenodd" d="M268.0 50a50 50 0 1 0 100 0a50 50 0 1 0 -100 0ZM272.5 50a45.5 45.5 0 1 1 91 0a45.5 45.5 0 1 1 -91 0Z"/><path fillRule="evenodd" d="M283.0 50Q318.0 8 353.0 50Q318.0 92 283.0 50ZM290.0 50Q318.0 83 346.0 50Q318.0 17 290.0 50Z"/><path fillRule="evenodd" d="M305.0 50a13 13 0 1 0 26 0a13 13 0 1 0 -26 0ZM322.0 42.5A8 8 0 1 0 322.0 57.5A9.5 9.5 0 0 1 322.0 42.5Z"/>
+  </>
+);
+const REST = (
+  <>
+    <path d="M433.8 28Q433.8 22.3 431.4 17.3Q429 12.3 424.1 9.1Q419.1 5.9 412 5.9H399.7V86.6Q399.7 92.5 401.1 95.4Q402.6 98.4 404.3 99.3Q406.1 100.3 406.1 100H383Q383 100.3 384.7 99.3Q386.5 98.3 387.8 95.4Q389.2 92.5 389.2 86.6V14.1Q389.2 8.1 387.8 5Q386.5 1.9 384.7 0.8Q383 -0.3 383 0.1H411.7Q423 0.1 430.4 3.8Q437.7 7.5 441 13.4Q444.2 19.3 444.2 26.3Q444.2 32.1 441.5 37.6Q438.7 43.2 433.6 47.4Q428.4 51.5 421.6 53.1L419.3 53.5L444.8 86.1Q449.9 91.7 453.2 94.8Q456.6 97.8 458.1 98.8Q459.6 99.9 459.9 100H442.9L403.4 49.8H412.2Q418.8 49.8 423.8 46.6Q428.7 43.5 431.2 38.5Q433.8 33.5 433.8 28Z"/><path d="M489.8 61.2 480.5 84.3Q478.3 89.7 478.3 93.2Q478.3 98 482.7 100H461.9Q463.4 100 466.1 97.1Q468.9 94.2 472.5 85.6L510.4 -4.5L548 86.1Q551.2 93.9 554.2 96.8Q557.2 99.7 558.9 100H534.8Q538.4 98.3 538.4 94.6Q538.4 91.6 536.1 85.9L525.9 61.2ZM523.6 55.3 507.8 16.5 492.3 55.3Z"/>
+  </>
+);
+
 export function Mark({ size = 28 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" role="img" aria-label="Psychotherapy" className="mark">
-      <rect width="32" height="32" rx="9" fill="var(--brand)" />
-      <path d="M9 9.5c0 5 2.6 8 7 8s7-3 7-8M16 6v20M11.5 26h9" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+    <svg height={size} viewBox="262 -4 112 108" role="img" aria-label="VEYORA" className="eye" fill="currentColor">
+      {EYE}
     </svg>
   );
 }
 
-export function Brand({ sub = 'Advisor desk', size = 28, dark = false }: { sub?: string | null; size?: number; dark?: boolean }) {
+export function Brand({ sub = 'Advisor desk', dark = false }: { sub?: string | null; size?: number; dark?: boolean }) {
   return (
     <span className={`brand${dark ? ' dark' : ''}`}>
-      <Mark size={size} />
-      <span className="bt"><b>Psychotherapy</b>{sub && <small>{sub}</small>}</span>
+      <svg viewBox="-2 -4 563 108" role="img" aria-label="VEYORA" className="wm" fill="currentColor">
+        {WM}
+        {EYE}
+        {REST}
+      </svg>
+      {sub && <span className="bt"><small>{sub}</small></span>}
     </span>
   );
 }

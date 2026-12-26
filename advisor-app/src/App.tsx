@@ -88,7 +88,7 @@ function Workspace({ token, onFail }: { token: string; onFail: (m: string) => vo
   const signOut = () => { sessionStorage.removeItem('advisor_token'); localStorage.removeItem('advisor_token'); location.reload(); };
   const live = liveList.length;
   const waiting = st.offers.length;
-  useEffect(() => { document.title = `${st.presence} · Psychotherapy Advisor desk`; }, [st.presence]);
+  useEffect(() => { document.title = `${st.presence} · VEYORA Advisor desk`; }, [st.presence]);
 
   return (
     <div id="app" data-panel={panel} data-pres={st.presence.toLowerCase()}>

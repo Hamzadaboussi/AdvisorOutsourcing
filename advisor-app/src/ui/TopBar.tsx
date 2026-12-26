@@ -62,7 +62,7 @@ export function TopBar({ st, actions, onAi, onSkills, onSignOut }: { st: State; 
             </button>
             {open && (
               <div className="acmenu" role="menu">
-                <div className="achead"><Av name={name || '?'} size={40} /><div><strong>{name}</strong><span>Advisor · Psychotherapy</span></div></div>
+                <div className="achead"><Av name={name || '?'} size={40} /><div><strong>{name}</strong><span>Advisor · VEYORA</span></div></div>
                 <button role="menuitem" onClick={() => { setOpen(false); onSkills(); }}>My skills</button>
                 <button role="menuitem" onClick={() => { setOpen(false); onAi(); }}>AI settings</button>
                 <button role="menuitem" className="row" aria-checked={theme === 'dark'} onClick={flip}>Dark mode<span className={`sw${theme === 'dark' ? ' on' : ''}`} aria-hidden /></button>
